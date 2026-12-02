@@ -1,4 +1,4 @@
-name: macOS runner smoke test
+﻿name: macOS runner smoke test
 
 # Diagnostic only: a single echo on a macOS runner. If this is cancelled while
 # the ubuntu smoke test succeeds, the account cannot allocate macOS runners
@@ -9,7 +9,7 @@ on:
 
 jobs:
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 10
     steps:
       - name: Echo
