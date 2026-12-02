@@ -328,3 +328,5 @@ jobs:
             echo ""
             echo "Artifacts expire with the run. Download it, then re-sign with Sideloadly or AltStore."
           } >> "$GITHUB_STEP_SUMMARY"
+
+# trigger-reindex
