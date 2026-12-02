@@ -131,7 +131,7 @@ jobs:
             echo "| Profile | \`${BUILD_PROFILE}\` |"
             echo "| EAS build started | \`${{ steps.eas.outputs.token_available }}\` |"
             echo "| Submit requested | \`${WANT_SUBMIT}\` |"
-            echo "| Runner | \`macos-14\` |"
+            echo "| Runner | \`macos-latest\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   bundle-check:
@@ -234,7 +234,7 @@ jobs:
             exit 1
           fi
 
-          SCHEME=$(xcodebuild -workspace "${WORKSPACE}" -list -json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log(j.project.schemes[0])})")
+          SCHEME=$(xcodebuild -workspace "${WORKSPACE}" -list -json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const o=j.workspace||j.project||{};const sc=o.schemes||[];if(sc.length){console.log(sc[0])}})")
           if [ -z "${SCHEME}" ]; then
             echo "::error title=No Xcode scheme::${WORKSPACE} exposes no build schemes."
             exit 1
@@ -324,7 +324,7 @@ jobs:
             echo "| Artifact | \`IronLog-unsigned-ipa\` |"
             echo "| Signed | no â€” sign locally before installing |"
             echo "| Retention | 14 days |"
-            echo "| Runner | \`macos-14\` |"
+            echo "| Runner | \`macos-latest\` |"
             echo ""
             echo "Artifacts expire with the run. Download it, then re-sign with Sideloadly or AltStore."
           } >> "$GITHUB_STEP_SUMMARY"
