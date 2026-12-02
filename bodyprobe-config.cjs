@@ -1,0 +1,10 @@
+const path = require('path');
+const { getDefaultConfig } = require('expo/metro-config');
+const config = getDefaultConfig(__dirname);
+console.log('projectRoot', config.projectRoot);
+console.log('watchFolders', JSON.stringify(config.watchFolders));
+console.log('blockList', String(config.resolver && config.resolver.blockList));
+console.log('resolverMainFields', JSON.stringify(config.resolver && config.resolver.resolverMainFields));
+console.log('platforms', JSON.stringify(config.resolver && config.resolver.platforms));
+console.log('sourceExts', JSON.stringify(config.resolver && config.resolver.sourceExts));
+console.log('assetExts', JSON.stringify(config.resolver && config.resolver.assetExts));

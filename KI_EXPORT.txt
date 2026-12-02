@@ -1,0 +1,2321 @@
+================================================================================
+IRONLOG - COMPLETE HANDOVER BRIEF FOR AN INCOMING AI AGENT
+================================================================================
+
+APP NAME:  IronLog
+VERSION:   1.3.0 (the "muscle balance: strength, volume, development, size"
+           release; ios.buildNumber "1", bundle id com.ironlog.app). package.json,
+           app.config.ts, CHANGELOG.md and src/features/export/projectMeta.ts all
+           report 1.3.0. The in-app About screen reads app.config.ts.
+PURPOSE OF THIS DOCUMENT:
+  A self-contained, plain-text briefing so another AI agent can continue work on
+  this repository without reading the whole codebase first, and without making
+  assumptions that the project forbids.
+SUMMARY (one line):
+  An offline-first iOS strength-training tracker built with Expo SDK 58, React
+  Native 0.88.1, React 19.3 and TypeScript 6 in strict mode, whose home screen is
+  an anatomical body map shaded by per-muscle training volume and topped by a
+  derived BMI / FFMI / lean-mass band; a second screen rates strength against
+  bodyweight standards, training volume, development and tape-measure size as four
+  separate answers; sessions start implicitly when you log something; all data
+  lives in AsyncStorage on the device; there is no backend, no network call and no
+  account.
+
+Every claim below was checked against the files in this repository. Where a
+document inside the repo disagrees with the code, this file follows the code and
+the disagreement is called out explicitly. Header figures re-verified for v1.3.0
+(27 test suites / 1007 tests, 18 route files in app/, 1439-module iOS bundle).
+
+================================================================================
+1. WHAT THIS APP IS
+================================================================================
+
+WHAT IT DOES
+  IronLog is a personal strength-training log. A user:
+    - opens the app onto an anatomical body map: front and back silhouettes,
+      male or female, with 16 muscle groups shaded by how much work each has
+      received in the last 7 days (or, in "recency" mode, how long ago it was
+      last trained)
+    - reads a body-composition band above the map: BMI, height-normalised FFMI and
+      lean mass, each with a category label, derived from the latest weigh-in plus
+      the optional height and body-fat settings
+    - logs today's body weight right there, without navigating away
+    - taps any muscle to see its own screen: level, 7-day chart, which exercises
+      train it, recent sessions, and a one-tap "Train this muscle" workout
+    - picks movements from a seeded library of 40 exercises (or creates their own)
+    - runs a live workout, logging sets of reps x weight with optional RPE and a
+      warmup flag, and getting muscle feedback as each set is completed. There is
+      no "start workout" step: logging the first exercise or set creates the
+      session, stamped with the time it was logged
+    - gets a rest timer that starts automatically when a work set is completed
+    - finishes the session, which persists atomically with all its sets and shows
+      a summary comparing each exercise against the previous session, plus which
+      muscles that session trained
+    - accumulates personal records across four metrics (maxWeight, maxReps,
+      estimated1RM, maxSetVolume)
+    - logs one body-weight measurement per calendar day and follows the trend
+    - browses a calendar history, statistics (volume by muscle group, a
+      muscle-balance summary, 12-week volume trend, training frequency, weekly
+      streak, lifetime totals, top records) and a per-exercise detail screen
+    - opens Muscle balance (/muscle-balance) and reads four separate answers per
+      muscle instead of one score: strength against bodyweight standards, volume
+      over the last four weeks, development as a within-user strength trend, and
+      (optionally) tape-measure size with its left/right difference; a separate
+      card shows waist-to-hip, waist-to-height and the WHO waist bands
+    - logs tape measurements at nine sites (/measurements), five of them midline
+      and four of them paired left/right, one entry per calendar day
+
+THE UNUSUAL FEATURE (application)
+  The home screen is a drawing, not a dashboard. The anatomy map owns the first
+  viewport and everything the old dashboard showed (active workout, last workout,
+  personal records, body weight, quick actions) sits underneath it. The UI has to
+  stay honest about data it does not have: an untrained muscle is grey (level 0),
+  and the neglected list reads "Never trained" rather than inventing a date.
+
+THE UNUSUAL FEATURE (engineering)
+  An in-app "developer export" (Settings -> Developer export) generates a complete
+  project handoff document - architecture, data model, feature status, known
+  limitations, changelog, roadmap, build steps, file tree - as Markdown or plain
+  text, shareable as a file or copyable to the clipboard. Its content comes from
+  src/features/export/projectMeta.ts, which is the project's own self-description
+  and the source of truth for feature status. If you ship or slip a feature,
+  update that file; the export follows automatically.
+
+TARGET PLATFORM
+  iOS, portrait only, dark-first design. app.config.ts declares
+  platforms: ['ios', 'android'] and Android code paths are not iOS-locked, but no
+  Android artifact has ever been built and the layout/safe-area work was tuned on
+  iOS.
+  WEB IS A PREVIEW ONLY. react-dom, react-native-web and @expo/metro-runtime are
+  declared, and app.config.ts carries a web block (bundler "metro", output
+  "single"), so the bundle can be opened in a browser for a layout check with
+  "npm run web". It is not a product target: nothing is tested in a browser, no
+  screen has a web-specific layout, and the share sheet, file system and haptics
+  all degrade there. Never treat a web issue as a release blocker, and never tune
+  a phone layout for the browser.
+
+DISTRIBUTION
+  EAS Build only (cloud macOS runners). Development happens on Windows, which
+  cannot compile or sign iOS binaries. There is no ios/ or android/ directory in
+  the repository: the native project is generated on demand (Continuous Native
+  Generation) by expo prebuild inside EAS Build. Signing and installation options
+  are documented in docs/BUILD_IOS.md and docs/INSTALLATION.md.
+
+REPOSITORY STATE
+  A git repository with NO commits yet (branch "master", everything untracked).
+  Do not assume history or blame. Nothing has been released.
+
+================================================================================
+2. TECH STACK (exact versions from package.json)
+================================================================================
+
+RUNTIME DEPENDENCIES
+  expo                                        ~58.1.1  (installed 58.1.1)
+  react                                       19.3.0
+  react-native                                0.88.1
+  expo-router                                 ~58.0.34 (installed 58.0.34)
+  @react-native-async-storage/async-storage    2.2.0
+  react-native-svg                            15.16.0
+  react-native-safe-area-context              ~5.11.1
+  react-native-screens                        ~4.30.1
+  expo-blur                                   ~58.0.6
+  expo-clipboard                              ~58.0.4
+  expo-constants                              ~58.0.16
+  expo-dev-client                             ~58.0.22
+  expo-file-system                            ~58.0.15 (installed 58.0.16)
+  expo-font                                   ~58.0.12
+  expo-haptics                                ~58.0.8
+  expo-linear-gradient                        ~58.0.4
+  expo-linking                                ~58.0.17
+  expo-sharing                                ~58.0.24
+  expo-splash-screen                          ~58.0.15
+  expo-status-bar                             ~58.0.5
+  expo-system-ui                              ~58.0.7
+  react-native-body-highlighter               3.2.0   (MIT - the anatomy assets
+                                                       and the Body component; the
+                                                       only third-party drawing
+                                                       dependency in the app)
+  react-dom                                   19.3.0   (web preview only)
+  react-native-web                            ^0.21.4  (web preview only)
+  @expo/metro-runtime                         ~58.0.17 (installed 58.0.18; web
+                                                       preview only)
+
+  SDK-58 PATCH BUMPS IN THIS RELEASE: expo 58.1.1, expo-file-system 58.0.16,
+  @expo/metro-runtime 58.0.18 and expo-router 58.0.34. Two declared ranges moved
+  with them (expo ~58.1.0 -> ~58.1.1, expo-router ~58.0.33 -> ~58.0.34);
+  expo-file-system and @expo/metro-runtime kept their ranges (~58.0.15 and
+  ~58.0.17) and the installed patches sit inside them. expo-router 58.0.34 peers
+  on @expo/metro-runtime ^58.0.18, which is why that patch is present. All four
+  satisfy their declared range and "npx expo-doctor" reports 20/20 checks passing.
+  (Those bumps landed in v1.2.0. v1.3.0 changed no dependency line in package.json -
+  the only edit there was "version" moving to 1.3.0 for the release. See the next
+  paragraph.)
+
+  V1.3.0 ADDED ZERO DEPENDENCIES. The muscle-balance release added no package at
+  all, runtime or development: the four new domain modules are plain TypeScript,
+  the meters and bars are react-native-svg through the existing theme tokens, the
+  measurement storage reuses @react-native-async-storage/async-storage behind the
+  existing src/data/storage.ts wrapper, and the two new screens reuse the existing
+  UI kit and the 44 hand-written icons. The declared dependency list is exactly
+  the list above. Treat "no new dependency" as a hard property of this project,
+  not as an accident: see section 3.
+
+DEV DEPENDENCIES
+  typescript                                  ~6.0.3
+  jest                                        ~30.5.2
+  jest-expo                                   ~58.0.16
+  eslint                                      ^9.39.5
+  eslint-config-expo                          ~58.0.4
+  @types/react                                ~19.3.0
+  @types/jest                                 ^30.0.0
+
+CONFIGURATION FILES THAT MATTER
+  package.json          scripts, dependency pins; "main": "expo-router/entry"
+  app.config.ts         dynamic Expo config (replaces app.json). Side-effect
+                        free: evaluates without throwing when EAS_PROJECT_ID is
+                        unset. Plugins: expo-router, expo-splash-screen,
+                        expo-dev-client. experiments.typedRoutes: true.
+                        platforms: ['ios', 'android']; plus a web block
+                        (bundler "metro", output "single") for the preview only.
+  eas.json              build profiles development / preview / production;
+                        cli.version >= 16.0.0; appVersionSource "remote".
+  tsconfig.json         extends expo/tsconfig.base, strict: true,
+                        paths "@/*" -> "./src/*"
+  jest.config.js        preset jest-expo, @/ alias mapping, coverage collection
+                        and thresholds
+  eslint.config.js      eslint-config-expo/flat + ignore list
+  .gitignore            ignores ios/, android/, dist-*, coverage/, *.ipa
+
+NOTE ON THE TWO PEER-ONLY PACKAGES
+  react-native-reanimated (4.7.1) and react-native-gesture-handler (3.3.0) are
+  present in node_modules because npm auto-installs unmet peers of
+  react-native-drawer-layout (a transitive dependency of the navigation stack).
+  They are marked "peer": true in package-lock.json, are NOT in package.json, and
+  are NOT imported anywhere in app/ or src/. Do not import them and do not add
+  them to package.json.
+  The same is true of @radix-ui/react-tabs (1.2.1), pulled in by expo-router's web
+  path: present, MIT, never imported.
+
+LICENCES
+  Every direct dependency is MIT except typescript (Apache-2.0, build-time only).
+  The one package with a real attribution obligation is
+  react-native-body-highlighter: MIT, author HichamELBSI, and its LICENSE file
+  carries the line
+      Copyright (c) 2022 ELABBASSI Hicham
+  That line is quoted verbatim in ACKNOWLEDGEMENTS.md, which is the file to update
+  if a dependency is ever added or removed. Do not drop that attribution.
+  No asset in this repository was downloaded from the internet: all 44 icons in
+  src/components/icons/ are hand-authored SVG path data written here, the charts
+  are hand-written react-native-svg components, and the four PNGs in
+  assets/images/ were generated for this project. The body silhouettes are the
+  only third-party visual asset, and they are covered by the MIT notice above.
+
+================================================================================
+3. HARD CONSTRAINTS (do not violate these)
+================================================================================
+
+DEPENDENCIES THAT MUST NOT BE ADDED
+  - react-native-reanimated        (animation: use core Animated only)
+  - react-native-gesture-handler   (interaction: use Pressable / ScrollView)
+  - NativeWind / Tailwind CSS      (styling: StyleSheet + design tokens)
+  - any chart library              (charts: BarChart / LineChart on react-native-svg)
+  - any icon font                  (icons: 44 hand-written SVG components in
+                                    src/components/icons, exported through its barrel)
+  - any date library               (dates: src/lib/dates.ts, dependency-free)
+  - state libraries (zustand, redux, jotai, mobx)
+  - data-fetching libraries (react-query / tanstack-query, SWR)
+  - uuid                           (ids: src/lib/id.ts)
+  - anything that implies a backend
+
+THE ONE ALLOWED THIRD-PARTY DRAWING LIBRARY
+  react-native-body-highlighter@3.2.0 is a deliberate exception: hand-authoring
+  four anatomical silhouettes is not reasonable. It is wrapped exactly once, by
+  src/components/body/BodyMap.tsx, and nothing else in the app may import it.
+  Do not add a second drawing, animation or icon library on top of it.
+
+CODE RULES
+  - No network calls of any kind. No fetch, no HTTP client, no remote assets, no
+    telemetry, no analytics, no crash reporting, no accounts.
+  - Design tokens only. No hardcoded hex colours outside src/theme/tokens.ts
+    (the one other place a literal colour is legitimate is the splash-screen
+    config inside app.config.ts). Colours reach components via useTheme().
+  - Named exports only. There is not a single "export default" in src/; only Expo
+    Router route files in app/ use default exports.
+  - No force unwraps, no "as any", no "@ts-ignore", no unnecessary non-null
+    assertions. Tests are type-checked too. Narrow with a guard and throw a
+    descriptive Error instead.
+  - All weights are stored in kilograms (weightKg). Pounds exist only as a
+    display conversion through src/lib/units.ts. Never store pounds.
+  - All dates and timestamps are ISO strings. Use src/lib/dates.ts.
+  - English UI copy. Sentence case. Written for a lifter, not for a developer.
+  - Never write to AsyncStorage outside src/data. Add a repository method and go
+    through src/data/storage.ts so the write queue keeps writes ordered.
+  - Call bumpDataVersion() after every successful write.
+  - Never create or edit ios/ or android/ by hand. Configure native behaviour in
+    app.config.ts and its plugins.
+  - Do not grow app/_layout.tsx or app/index.tsx into screens. Add a route file.
+  - Accessibility is a requirement, not a nicety: 44pt minimum touch targets,
+    accessibilityRole + accessibilityLabel on every interactive element, layouts
+    that survive Dynamic Type, and Reduce Motion respected (see section 11).
+
+================================================================================
+4. ARCHITECTURE
+================================================================================
+
+FIVE LAYERS
+  app/              Expo Router routes. Every file here is a route. Screens only
+                    compose feature hooks and components; they hold no
+                    persistence logic and do no domain arithmetic.
+  src/features/     All application logic: hooks and module stores between the
+                    repositories and the screens. Owns the read models
+                    (useHistory, useStats, useBodyWeight, useWorkoutSummary,
+                    useMuscleStatus), the live workout state machine
+                    (activeWorkoutStore), settings and the developer export.
+                    Public surface: src/features/index.ts.
+  src/domain/       Pure domain model. types.ts defines the six persisted entities
+                    (plus the draft types and the three measurement types) and their
+                    enums; calc.ts derives volume, Epley 1RM, personal records,
+                    progression, streaks and weekly series; bodyComposition.ts
+                    derives BMI, lean mass, FFMI and the height-normalised FFMI with
+                    their bands; muscles.ts, exerciseMuscles.ts and muscleStatus.ts
+                    define the anatomy taxonomy, the derived per-exercise targeting
+                    and the heatmap scoring; trend.ts, strengthStandards.ts, girth.ts
+                    and muscleBalance.ts carry the four muscle-balance signals and
+                    the aggregator. No I/O, never mutates inputs, fully unit tested.
+  src/data/         Persistence: a typed AsyncStorage JSON layer (storage.ts) with
+                    a serialized write queue, one repository per entity, the seed
+                    library, and a cascade helper so deleting an exercise cannot
+                    orphan sets or records.
+  src/lib/          Dependency-free helpers: dates.ts, units.ts (kg/lbs and cm/in),
+                    id.ts.
+  src/components/   Presentational only: ui/ (14 primitives), charts/ (BarChart,
+                    LineChart), body/ (BodyMap, CompositionCard, HeatmapLegend,
+                    MuscleListFallback, NeglectedList), balance/ (StrengthTierBadge,
+                    SignalBar, BalanceRow, FocusCard, HowToMeasureSheet), icons/
+                    (44 SVG icons), dev/ (ComponentGallery, design QA, not wired to
+                    a route).
+  src/theme/        Design tokens (tokens.ts) and ThemeProvider (dark/light/system
+                    resolution + native root background sync).
+
+THE MUSCLE-BODY SUBSYSTEM (layer split, in import order)
+  A muscle status flows through four layers, and each layer only knows the one
+  below it:
+
+  1. PURE DOMAIN - src/domain/muscles.ts, exerciseMuscles.ts, muscleStatus.ts
+       muscles.ts        the taxonomy: the 23 body slugs
+                         (16 scored muscles + 7 decorative landmarks), the
+                         MuscleDefinition list (label, region, which views render
+                         it), musclesForView(side), isMuscleSlug, and the
+                         MUSCLE_GROUP_TO_SLUGS group mapping.
+       exerciseMuscles.ts per-exercise targeting: SEED_EXERCISE_MUSCLES (one
+                         curated entry per seeded movement) with weight 1 for a
+                         primary driver and 0.5 for an assistant, plus
+                         resolveMuscleTargets(exercise) which falls back to the
+                         coarse group at full weight for anything unnamed.
+       muscleStatus.ts   the scoring model: activityScore, levelForWeightedSets,
+                         levelForDaysSince, intensityForLevel, LEVEL_COLORS,
+                         collapseTargetWeights, and computeMuscleStatus({sessions,
+                         exercises, now, mode}) which returns
+                         { bySlug: Record<MuscleSlug, MuscleActivity>, neglected }.
+                         The clock is only ever read through the optional `now`
+                         parameter, so every threshold is testable.
+     No React, no storage, no clock of its own. This is where every number on the
+     body map, the muscle detail screen and the session summary comes from.
+
+  2. CACHED HOOK - src/features/body/useMuscleStatus.ts
+       The storage-facing half. Reads sessions + exercises once per data version,
+       computes the snapshot, deep-freezes it and caches it. The cache key is
+       "<dataVersion>:<mode>:<clock>" - the second most surprising thing in this
+       subsystem after derived targeting. See "THE CACHE KEY" below.
+
+  3. PRESENTATIONAL COMPONENTS - src/components/body/
+       BodyMap.tsx           the only importer of react-native-body-highlighter.
+                             Owns the fill colours, the scale maths and the press
+                             filtering. Pure props in, drawing out.
+       HeatmapLegend.tsx     six swatches in LEVEL_COLORS order, each with a level
+                             number and a colour word in its accessibility label.
+       MuscleListFallback.tsx the accessible/colour-blind list of all 16 muscles.
+                             Always rendered - not a hidden fallback.
+       NeglectedList.tsx     the up-to-three most neglected rows, or a positive
+                             empty state.
+     These import from domain and theme only - never from features or data.
+
+  4. ROUTES
+       app/(tabs)/index.tsx  the body map home screen
+       app/muscle/[slug].tsx the muscle detail screen
+       app/workout.tsx       per-set muscle feedback (trained-so-far line,
+                             per-exercise muscle tags, post-set banner)
+       app/session/[id].tsx  the per-session "Muscles trained" rollup, built
+                             locally from that session's sets only
+
+THE CACHE KEY (read this before touching useMuscleStatus)
+  Three module-level pieces, no provider:
+    1. storageCache  - the raw (sessions, exercises) pair, tagged with the data
+                       version it was read at. One storage round trip per version.
+    2. snapshots     - Map<"<dataVersion>:<mode>:<clock>", MuscleStatusSnapshot>.
+                       The clock component is the literal string "live" on the app
+                       path (where `now` defaults to new Date() at compute time) and
+                       the injected timestamp in tests. That is what makes a test
+                       with a fixed `now` reproducible without being shadowed by a
+                       snapshot computed against a different clock.
+    3. statusStore   - a createStore holding the last settled snapshot, read
+                       through useSyncExternalStore. `loading` is derived from the
+                       settled key plus a forced-read counter, never held as a
+                       separate boolean.
+  Consequences: toggling Volume/Recency is instant after the first compute of each
+  mode, and bumpDataVersion() makes every entry for the old version unreachable.
+  reload() deliberately distrusts the whole version (every mode, every clock),
+  because storage can change without a version bump.
+  computeAndCacheMuscleStatus() and resetMuscleStatusCacheForTests() are the
+  non-React surface that the test suite drives.
+
+THE IMPLICIT-SESSION MODEL (read before touching activeWorkoutStore)
+  There is no "start a workout" step in the UI. The store makes that work through
+  four members:
+
+    createDraft(options?)   module-private factory. Stamps a fresh id,
+                            startedAt = new Date().toISOString() and
+                            restTimer: null. Only ensureStarted() and start() call it.
+    ensureStarted(options?) module-private. Returns the current draft untouched, or
+                            creates one and writes it to the store. Logging calls it.
+    hasContent              derived property on the snapshot: !isDraftEmpty(workout),
+                            i.e. the draft holds AT LEAST ONE EXERCISE BLOCK. It is
+                            recomputed on every snapshot construction, never stored,
+                            so it cannot go stale.
+    discardIfEmpty()        action. Drops a draft with zero exercise blocks and is a
+                            no-op otherwise. app/workout.tsx calls it from its
+                            unmount cleanup.
+
+  WHICH ACTIONS MAY CREATE A SESSION (deliberate, not incidental):
+    - addExercise and addSet AUTO-START, because logging something is how a session
+      begins now. addSet also creates the exercise block when the draft does not
+      hold it - that second half is the fix for a latent bug: previously addSet for
+      an unknown exercise silently mutated nothing, so a set logged from a stale
+      screen simply vanished.
+    - Everything else is a NO-OP on an idle store: removeExercise, removeSet,
+      duplicateSet, updateSet, toggleSetDone, startRest/stopRest/extendRest and the
+      metadata setters (setTitle, setNotes, setBodyWeight) all go through a mutate()
+      helper that returns early when the store is null. You cannot mutate a session
+      that does not exist, and a stray removeSet from a stale list must never
+      resurrect one. Only ADDING CONTENT creates the session.
+    - start(options?) stays public for deliberate entry points (exercise detail,
+      muscle detail, session repeat). It replaces whatever is in the store, so the
+      workout screen only calls it while the store is idle (guarded by a ref so React
+      19 StrictMode's double-invoked effect cannot create two drafts).
+
+  hasContent vs workout !== null  ** do not confuse these **
+    Opening app/workout.tsx creates a draft immediately, so a non-null workout can
+    be an untouched placeholder. The home banner therefore renders on hasContent,
+    not on workout !== null; otherwise merely opening the logger would advertise a
+    workout containing nothing.
+
+  TIMESTAMPS ARE PRESERVED, NEVER REBUILT
+    - WorkoutSession.startedAt is stamped when the draft is created (the moment the
+      first thing was logged, or deliberate entry) and is never rewritten at save
+      time. finish() derives durationSeconds from it.
+    - WorkoutSession.date is the day startedAt falls on, so a session that crosses
+      midnight stays grouped with the day the user trained.
+    - WorkoutSession.finishedAt is the save moment.
+    - ExerciseSet.completedAt is written when the set is marked done and deleted when
+      it is un-marked. Set numbers are derived at render time (index + 1), never
+      stored, so deleting or reordering cannot leave gaps.
+
+BODY COMPOSITION (src/domain/bodyComposition.ts)
+  Pure and dependency-free: no I/O, no clock, no React, no mutation of inputs. Every
+  function that can be handed nonsense returns undefined instead of NaN or 0, and
+  every result is rounded to one decimal exactly ONCE, at the end of the computation
+  (the normalised FFMI is computed from the unrounded FFMI).
+
+    computeBmi(weightKg, heightCm)          weightKg / heightM^2, one decimal.
+                                            undefined for a non-positive/non-finite
+                                            weight, or a height outside (0, 300] cm.
+    bmiCategory(bmi)                        WHO band, upper bound exclusive:
+                                            < 18.5 underweight, < 25 normal,
+                                            < 30 overweight, else obese.
+    leanMassKg(weightKg, bodyFatPercent)    weightKg * (1 - bodyFatPercent / 100),
+                                            one decimal. undefined outside
+                                            [0, 100) percent.
+    computeFfmi(weightKg, heightCm, bf%)    leanMass / heightM^2, one decimal.
+    normalizeFfmi(ffmi, heightCm)           ffmi + 6.1 * (1.8 - heightM), one
+                                            decimal (Kouri-style shift to a 1.80 m
+                                            reference frame).
+    ffmiCategory(normalizedFfmi, gender)    interpretation band (see below).
+    computeBodyComposition({weightKg, heightCm, bodyFatPercent, gender})
+                                            everything above in one object;
+                                            undefined without a weight AND a height,
+                                            BMI-only when body fat is absent.
+
+  THE FFMI BANDS ARE A FITNESS INTERPRETATION, NOT A MEDICAL CLASSIFICATION. They
+  say nothing about health and are not diagnostic. Applied to the NORMALISED FFMI:
+    male    <18 below average, <20 average, <22 above average, <24 excellent,
+            <26 superior, >=26 exceptional
+    female  <15 below average, <17 average, <19 above average, <21 excellent,
+            <23 superior, >=23 exceptional
+  The bands differ by gender, so the same normalised value can land in different
+  bands (20 is above average for a man and excellent for a woman). Display labels
+  live in BMI_CATEGORY_LABELS and FFMI_CATEGORY_LABELS.
+
+  INPUTS AND VALIDATION (two different windows, on purpose)
+    Body weight comes from the newest BodyWeightEntry, height from
+    AppSettings.heightCm, body fat from AppSettings.bodyFatPercent, and the band set
+    from AppSettings.bodyGender. The domain accepts (0, 300] cm and [0, 100) percent
+    because it must also serve derived/imported values; the SETTINGS layer accepts
+    100-250 cm and 3-60 % and CLEARS anything outside that instead of clamping it.
+  NOTHING DERIVED IS STORED: BMI, lean mass and FFMI are recomputed on render, so
+  there is no BMI/FFMI history and no migration.
+
+THE MUSCLE-BALANCE SUBSYSTEM (layer split, in import order)
+  Same shape as the muscle-body subsystem, one direction only:
+
+  1. PURE DOMAIN
+       src/domain/trend.ts
+         median, mean, percentChange, round, isNoise, splitWindow,
+         medianHalfChange. The half-window median is what keeps the development
+         signal from being defined by one anomalous session.
+       src/domain/strengthStandards.ts
+         The five anchor lifts and their bodyweight-ratio tables, five tiers each,
+         per reference sex. LIFT_STANDARDS is THE table: two screens must never
+         read two copies, and STANDARDS_VERSION is bumped whenever a threshold
+         changes so an old rating can be recognised as old rather than silently
+         re-derived.
+       src/domain/girth.ts
+         GIRTH_SITES (nine sites: label, paired flag, region, the muscle slugs its
+         growth is evidence for, and the site's noise threshold), girthTrend,
+         asymmetry and waistBands. It deliberately does NOT sanitise: that is the
+         repository's job.
+       src/domain/muscleBalance.ts
+         computeMuscleBalance({sessions, exercises, bodyWeights, measurements,
+         settings, now?}) -> { rows (always 16, in MUSCLES order), coverage,
+         liftRatios, waist?, hasBodyWeight, hasReferenceSex }. Pure, deterministic,
+         no hidden clock read (now defaults to new Date() exactly once, at the
+         entry point), no mutation of any input.
+     No React, no storage, no clock of its own.
+
+  2. STORAGE
+       src/data/repositories/measurementRepository.ts
+         list, latest, upsertForDate, remove, seriesForSite. At most one entry per
+         calendar day, replacing that day's readings wholesale rather than merging
+         them (the form submits the whole session, so a cleared site must disappear).
+         Every read AND write goes through sanitizeMeasurementEntry /
+         sanitizeReadings, which are exported so the suite can drive them directly.
+
+  3. CACHED HOOK - src/features/balance/useMuscleBalance.ts
+       TWO caches, and the split is the point:
+         a) listsCache - the raw (sessions, exercises, bodyWeights, measurements)
+            tuple, tagged with the data version it was read at. Keyed on the data
+            version ALONE, and shared with any in-flight read. Consequence: changing
+            a SETTING costs no storage round trip at all.
+         b) reports - Map<key, MuscleBalanceReport> where the key is
+            "<dataVersion>:<referenceSex>:<heightCm>:<lengthUnit>:<clock>". Every
+            setting that changes the OUTPUT is part of the key, so switching back to
+            a previous combination is instant and a write (bumpDataVersion()) makes
+            every entry for the old version unreachable. The clock component is the
+            literal "live" on the app path and the injected timestamp in tests.
+       Reports are deep-frozen; emptyMuscleBalanceReport() returns a frozen
+       all-no-data singleton so the UI never needs an undefined guard;
+       computeAndCacheMuscleBalance() and resetMuscleBalanceCacheForTests() are the
+       non-React surface (precomputation and tests). reload() distrusts every entry
+       for the current version, because storage can change without a version bump.
+
+  4. MEASUREMENT HOOK - src/features/balance/useMeasurements.ts
+       The tape-measure read model: entries oldest-first, latest from the tail,
+       save/remove that bump the data version. readMeasurements, latestMeasurement,
+       saveMeasurement and removeMeasurement are exported as plain functions so the
+       behaviour can be driven without a renderer.
+
+  5. PRESENTATIONAL COMPONENTS - src/components/balance/
+       StrengthTierBadge  one muscle's tier pill, or "No standard"; the tier is
+                          always spelled out in words and the accessibility label
+                          reads "Strength level: Advanced, 4 of 5".
+       SignalBar          one 0..1 value as a single accessibilityRole="progressbar"
+                          (lift percent-of-intermediate, volume band position).
+       BalanceRow         one muscle's four signals in one accessible row, with a
+                          composed spoken sentence from describeBalanceRow().
+       FocusCard          the up-to-three muscles that carry an action flag, or a
+                          positive empty state.
+       HowToMeasureSheet  the nine sites, the protocol and the 0.5-1.0 cm error band.
+     Props in, markup out: none of them imports a repository or a feature hook.
+
+  6. ROUTES
+       app/muscle-balance.tsx  coverage strip, reference-sex prompt, focus card, the
+                               16-row table, strength vs intermediate, the three lift
+                               ratios, development, size and symmetry, and the
+                               separate waist/health card, plus a methodology sheet.
+       app/measurements.tsx    the nine sites, today/yesterday/recent-day chips (no
+                               date picker), display-unit entry stored in cm.
+       app/(tabs)/stats.tsx    a muscle-balance summary card with a "View" action.
+       app/muscle/[slug].tsx   Strength / Development / Size cards for one muscle.
+
+  THE WAIST CARD IS NOT A MUSCLE SIGNAL. waistBands reproduces the WHO waist bands
+  and the two ratios; it never contributes to a muscle's flag or status, because a
+  waist circumference is fat plus visceral mass plus skeletal frame plus gut air.
+
+THE IMPORT RULE (exact)
+  routes (app/)  ->  features  ->  domain | data | lib
+                                       components/ and theme/ are shared and may
+                                       be imported by any layer.
+
+  Concretely:
+    - app/ may import from @/features (the barrel), @/components/*, @/theme,
+      @/domain/*, @/lib/*. Routes import from @/features, not from individual
+      feature folders, so internal helpers can move.
+    - src/features/ may import from domain, data, lib, components, theme.
+    - src/domain/, src/data/, src/components/, src/lib/ and src/theme/ may NOT
+      import from src/features/ or from app/.
+    - src/components/ and src/theme/ may not import a repository or a feature
+      hook. Data arrives through props.
+  This keeps the dependency graph acyclic. If you find yourself needing an
+  upward import, the abstraction is in the wrong layer.
+
+STATE APPROACH (hand-rolled, three cooperating parts)
+  1. Module-level stores + useSyncExternalStore.
+     src/features/internal/store.ts provides createStore<T>(initial) with
+     get / set / update / subscribe, and useStore(store) which calls
+     useSyncExternalStore(store.subscribe, store.get, store.get).
+     The value lives in a module-level closure, so every component sees the same
+     object with no provider and no prop drilling.
+
+  2. The data-version invalidation counter.
+     src/features/internal/dataVersion.ts holds a plain number plus a listener
+     set: bumpDataVersion(), useDataVersion(), getDataVersion(). Repositories
+     persist silently and do not notify. Instead a mutating feature writes,
+     calls bumpDataVersion(), and every read-only hook that includes
+     useDataVersion() in its effect dependencies re-reads. One write anywhere
+     refreshes every open list.
+
+  3. Repositories stay dumb: they persist, they never notify.
+
+  THE SINGLE MOST IMPORTANT INVARIANT
+     Never construct a new object inside a getSnapshot function. Return the
+     stored reference and replace it only when a value actually changed. set()
+     bails out on Object.is(next, previous). Violating this makes React loop.
+
+STARTUP SEQUENCE
+  app/_layout.tsx, module scope: SplashScreen.preventAutoHideAsync()
+  RootLayout renders SafeAreaProvider -> ThemeProvider -> AppBootstrap ->
+  RootNavigator (Stack + StatusBar).
+  AppBootstrap runs Promise.allSettled([initSettings(),
+  exerciseRepository.ensureSeeded()]) and shows a dark splash until both settle.
+  Failures are logged with console.warn and swallowed so a broken storage layer
+  can never hang the app on a spinner.
+  RootNavigator hides the native splash once settings are hydrated, with a 4 s
+  fallback timer, and mirrors settings.themeMode into ThemeProvider once.
+
+================================================================================
+5. DATA MODEL (src/domain/types.ts)
+================================================================================
+
+Six entities. All timestamps are ISO strings. All weights are kilograms.
+Sets are EMBEDDED inside sessions, so a session is written and deleted
+atomically and a set can never be orphaned.
+
+1. Exercise
+     id            string                    locally generated, offline-unique
+     name          string                    display name, sorted case-insensitively
+     muscleGroup   MuscleGroup               chest | back | legs | shoulders | arms
+                                             | core | fullBody
+     equipment     Equipment                 barbell | dumbbell | machine | cable
+                                             | bodyweight | other
+     notes         string (optional)         cues and setup reminders
+     isCustom      boolean                   false for the 40 seeded movements
+     createdAt     string                    ISO timestamp
+   Relations: referenced by ExerciseSet.exerciseId inside WorkoutSession, and by
+   PersonalRecord.exerciseId.
+
+2. ExerciseSet
+     id            string
+     exerciseId    string                    FK to Exercise
+     setNumber     number                    position within its exercise block
+     reps          number
+     weightKg      number                    always kilograms, converted for display only
+     rpe           number (optional)         rate of perceived exertion, 1-10
+     isWarmup      boolean                   warmups are excluded from volume and PRs
+     isDone        boolean                   false when planned but skipped
+     restSeconds   number (optional)         rest taken after the set
+     completedAt   string (optional)         ISO timestamp
+     notes         string (optional)
+   Relations: embedded inside WorkoutSession.sets; never stored on its own.
+
+3. WorkoutSession
+     id              string
+     date            string                  yyyy-mm-dd, the day the session started
+     title           string (optional)       e.g. "Push Day"
+     durationSeconds number
+     bodyWeightKg    number (optional)       body weight recorded with the session
+     notes           string (optional)
+     sets            ExerciseSet[]           embedded array, stored atomically
+     startedAt       string                  ISO timestamp
+     finishedAt      string (optional)       ISO timestamp
+   Relations: contains many ExerciseSet (embedded); referenced by
+   PersonalRecord.sessionId.
+
+4. BodyWeightEntry
+     id            string
+     date          string                    yyyy-mm-dd, at most one entry per day
+     weightKg      number                    kilograms, one decimal
+     note          string (optional)
+   Relations: unique per calendar day - a second write on the same day updates the
+   existing entry.
+
+5. PersonalRecord
+     id            string
+     exerciseId    string                    FK to Exercise
+     type          PRType                    maxWeight | maxReps | estimated1RM
+                                             | maxVolume
+     value         number                    kg for weight/volume, reps for maxReps
+     achievedAt    string                    ISO timestamp
+     sourceSetId   string (optional)         the set that produced the record
+     sessionId     string (optional)         the session that produced the record
+   Relations: one record per (exerciseId, type) pair; the highest value wins.
+   personalRecordRepository.replaceForExercise keeps one exercise atomic so
+   re-evaluating a session cannot duplicate records.
+
+6. AppSettings (a single object, not an array)
+     weightUnit           'kg' | 'lbs'       display only; storage is always kg
+     themeMode            'dark' | 'light' | 'system'
+     healthKitEnabled     boolean            RESERVED - HealthKit is not implemented
+     onboardingCompleted  boolean
+     defaultRestSeconds   number             default 90
+     bodyGender           'male' | 'female'  silhouette the body map draws; also
+                                             selects the FFMI band set
+     muscleColorMode      'volume' | 'recency'  which question the map colours answer
+     heightCm             number | undefined   OPTIONAL, 100-250 cm
+     bodyFatPercent       number | undefined   OPTIONAL, 3-60 %
+     referenceSex         'male' | 'female' | undefined
+                                              OPTIONAL. Selects the strength-standard
+                                              table. NOT derived from bodyGender.
+     lengthUnit           'cm' | 'in' | undefined
+                                              OPTIONAL. Display only; storage is
+                                              always centimetres.
+   DEFAULT_SETTINGS = { weightUnit: 'kg', themeMode: 'dark', healthKitEnabled:
+   false, onboardingCompleted: false, defaultRestSeconds: 90, bodyGender: 'male',
+   muscleColorMode: 'volume', heightCm: undefined, bodyFatPercent: undefined,
+   referenceSex: undefined, lengthUnit: undefined }.
+
+   referenceSex VS bodyGender  ** two settings that look alike and do not **
+     bodyGender   picks the SILHOUETTE the body map draws and the band set used for
+                  the FFMI interpretation. Geometry and interpretation only.
+     referenceSex picks the strength-standard TABLE (the ratio thresholds are
+                  published per sex and there is no neutral table). A user may
+                  legitimately want the male figure and the female table, or
+                  neither.
+     They are therefore separate fields, and referenceSex is ASKED ONCE - on first
+     opening the balance screen, with the same control in Settings > Training -
+     never inferred from bodyGender. Inferring it would retroactively re-rate every
+     strength score the moment the figure changed, with no visible cause. Clearing
+     it is a legal state and hides every tier (the strength cells read "no strength
+     standard" and the lift-ratio card disappears); computeMuscleBalance produces
+     no strength entry at all without it.
+
+   WHY TWO FIELDS ARE OPTIONAL  ** read this twice **
+     heightCm and bodyFatPercent are optional because "the user has not provided
+     this" is a real state that the UI has to render ("Add your height to see BMI
+     and FFMI", "Add body fat %"), and because body composition must still work
+     with a weight and a height but no body fat. undefined therefore means NOT
+     PROVIDED and is a legal stored value - it is not a sentinel, not 0, and not
+     something to "fix" with a default.
+     The settings store CLEARS the field (writes undefined) for a non-finite or
+     out-of-range value rather than clamping it: setHeightCm accepts 100-250 cm,
+     setBodyFatPercent accepts 3-60 %, and both round to one decimal.
+
+     referenceSex and lengthUnit follow exactly the same rule: undefined means "not
+     provided", is a legal stored value, and must never be replaced by a guess. A
+     cleared reference sex is not a bug and must not be "fixed" by defaulting to
+     bodyGender or to 'male'.
+
+   THE withDefaults() TRAP (this is how a new settings field gets lost)
+     src/data/repositories/settingsRepository.ts rebuilds the whole object field by
+     field:
+         heightCm: patch?.heightCm ?? DEFAULT_SETTINGS.heightCm,
+     so a field that is added to AppSettings but NOT added here (and to
+     DEFAULT_SETTINGS) is SILENTLY DROPPED on every read - the setter writes it to
+     storage, the next read drops it, and the UI never sees it. The exhaustive
+     literal is what makes the compiler complain about a missing key; keep it that
+     way. The same applies to the commit() comparison inside
+     src/features/settings/useSettings.ts: a field missing there updates storage but
+     never re-renders, because the snapshot object identity is reused.
+     src/features/settings/__tests__/useSettings.test.ts has an upgrade test that
+     loads a pre-1.2 payload and asserts both new fields come back undefined rather
+     than missing.
+
+   Stored payloads are merged over the defaults, so a partial or older payload never
+   leaves the UI without its required values, and the two optional body inputs read
+   back as undefined.
+
+ALSO EXPORTED FROM types.ts (ordered display lists, single source of truth for
+labels): MUSCLE_GROUPS, EQUIPMENT, PR_TYPES.
+
+ASYNCSTORAGE KEYS (src/data/storage.ts, STORAGE_KEYS)
+  ironlog.v1.exercises     Exercise[]
+  ironlog.v1.sessions      WorkoutSession[]   (sets embedded in each session)
+  ironlog.v1.bodyWeights   BodyWeightEntry[]
+  ironlog.v1.prs           PersonalRecord[]
+  ironlog.v1.measurements  BodyMeasurementEntry[]   (tape measurements, one entry
+                           per calendar day; all values in centimetres)
+  ironlog.v1.settings      AppSettings        (EVERY preference: unit, theme,
+                           rest duration, bodyGender, muscleColorMode, heightCm,
+                           bodyFatPercent, referenceSex, lengthUnit)
+  ironlog.v1.meta          { seeded: boolean }
+  ironlog.v1.activeWorkout { version, savedAt, workout } - the in-progress draft
+                           (written on a 400 ms debounce, restored at startup,
+                           cleared on finish/discard/restore)
+  plus one key outside that map by design: ironlog.settings.themeMode, written by
+  src/theme/ThemeProvider.tsx (THEME_MODE_STORAGE_KEY) so the theme resolves before
+  the settings store hydrates.
+  There is no separate key for the body-map preferences any more - see below.
+
+THE MUSCLE-BALANCE DATA MODEL (three types in src/domain/types.ts)
+  type GirthSite =
+    'neck' | 'shoulders' | 'chest' | 'waist' | 'hips'      // midline
+    | 'upperArm' | 'forearm' | 'thigh' | 'calf';           // paired: left + right
+
+  interface GirthReading {
+    site: GirthSite;      // determines which of the three numeric fields is legal
+    cm?: number;          // midline sites only
+    leftCm?: number;      // paired sites only
+    rightCm?: number;     // paired sites only
+  }
+
+  interface BodyMeasurementEntry {
+    id: string;
+    date: string;                                  // yyyy-mm-dd day key
+    readings: GirthReading[];                      // one per site, in form order
+    note?: string;
+  }
+
+  BodyMeasurementEntry follows BodyWeightEntry: AT MOST ONE ENTRY PER CALENDAR DAY,
+  and a second write for the same date replaces that day's readings wholesale
+  (upsertForDate is an upsert, and the day keeps its original id). Readings are
+  replaced, not merged: the form submits the whole session, so a site cleared there
+  must disappear from storage. The date is normalised to its yyyy-mm-dd day key, so
+  two writes at 06:15 and 20:45 on one day collapse into one entry.
+
+  STORAGE KEY: ironlog.v1.measurements (STORAGE_KEYS.measurements).
+
+  REPOSITORY SURFACE (src/data/repositories/measurementRepository.ts - exported as
+  measurementRepository; there is NO bodyMeasurementRepository, whatever an older
+  draft of docs/MUSCLE_BALANCE.md may have said):
+    list()                                every entry, oldest first
+    latest()                              the most recent entry, or undefined
+    upsertForDate(dateISO, readings, note?)   create or replace that day's entry
+    remove(id)                            delete one entry (unknown id is a no-op)
+    seriesForSite(site, side?, days?)     { x, y, label } chart points; paired sites
+                                          plot one side (default 'left'), midline
+                                          sites ignore the side argument
+  No React, no computation: it stores and returns.
+
+  SANITISATION RULES, applied on READ and on WRITE, per value and never per entry:
+    - the date must parse and round-trip to a yyyy-mm-dd day key;
+    - the site must be one of the nine GirthSite values (an unknown site is dropped,
+      the rest of the entry survives);
+    - every kept value must be a finite number inside 10-250 cm for a midline site
+      or 10-120 cm for a paired one;
+    - kept values are rounded to 0.1 cm once, at the point of storage;
+    - the SITE decides the legal fields: a midline reading keeps cm and drops
+      leftCm/rightCm, a paired reading keeps the two sides and drops cm;
+    - an invalid reading is dropped INDIVIDUALLY - a 300 cm waist never discards a
+      valid thigh measurement;
+    - one reading per site, last wins, and sanitised entries come back in the
+      form's canonical site order;
+    - an entry is dropped only when its id or date is unusable, or when no reading
+      survives;
+    - a stored array is deduplicated by day (last in storage order wins) and sorted
+      oldest first.
+  sanitizeReadings and sanitizeMeasurementEntry are exported for the suite.
+
+  BACKUP v2. BACKUP_VERSION is 2 (src/features/backup/backup.ts). A v2 payload
+  adds measurements: BodyMeasurementEntry[], sanitised row by row with a skipped
+  count like every other collection. A v1 payload (the shipped format) still
+  parses and restores with measurements: [] - an old backup loses nothing it ever
+  contained. A payload with version > 2 is REJECTED with the existing "written by a
+  newer version" error; the app never guesses at a forward format. Restore replaces
+  every collection, so a file without measurements REMOVES local measurements -
+  which is why the restore preview names the count it would delete.
+
+THE FOUR SIGNALS (src/domain/muscleBalance.ts, normative in docs/MUSCLE_BALANCE.md)
+
+  1. STRENGTH - absolute, standards-based
+     Five anchor lifts, matched to the seeded exercise NAME (ids are generated per
+     install, so a table keyed by id cannot ship):
+       Barbell Bench Press, Barbell Back Squat, Deadlift, Overhead Press, Barbell Row
+     The bodyweight-ratio tables live in exactly ONE place:
+     src/domain/strengthStandards.ts (LIFT_STANDARDS, ANCHOR_LIFT_KEYS, TIER_LABELS,
+     STANDARDS_VERSION = '1.0.0'). Five tiers per lift per sex - Beginner, Novice,
+     Intermediate, Advanced, Elite - and the published sources disagree slightly,
+     which is exactly why there is one file with a version constant instead of two
+     screen-local copies.
+     Male  bench 0.50/0.75/1.00/1.50/2.00  squat 0.75/1.25/1.50/2.25/2.75
+           dead  1.00/1.50/2.00/2.50/3.00  ohp   0.35/0.55/0.80/1.10/1.40
+           row   0.50/0.75/1.00/1.50/1.75
+     Female bench 0.30/0.50/0.75/1.00/1.50 squat 0.50/0.75/1.25/1.50/2.00
+           dead  0.75/1.00/1.50/1.75/2.50 ohp   0.20/0.35/0.50/0.75/1.00
+           row   0.30/0.45/0.65/0.90/1.20
+     Pipeline: only isDone && !isWarmup && weightKg > 0 && 1 <= reps <= 12 count;
+     e1RM = weightKg * (1 + reps/30) via the existing estimateOneRepMax (no second
+     implementation); ratio = e1RM / bodyweight, where the bodyweight is the nearest
+     weigh-in ON OR BEFORE the set date and at most 180 days old, falling back to
+     session.bodyWeightKg, and otherwise the set produces no rating at all;
+     tier = count(thresholds <= ratio) clamped to 1..5 (0 is reserved for "no
+     data"); percentOfIntermediate = ratio / thresholds[2] * 100, capped at 250 %
+     for display only. The current value is the best e1RM of the last 90 days, or
+     the best historical value flagged fromOlderPR (a three-year-old PR is never
+     presented as a current level, and a stale PR cannot invent a lift ratio).
+     Ratings are distributed to muscles by PRIMARY TARGET ONLY (weight === 1 from
+     resolveMuscleTargets), so the deadlift credits lower back, gluteal and
+     hamstring, and the bench press credits chest only. Per muscle the HIGHEST
+     percentOfIntermediate among its anchor lifts wins, and the lift is named.
+     Confidence: high (<=5 reps, within 30 days), medium (<=8 reps or within 90
+     days), low (9-12 reps, older than 90 days, or an older PR).
+     COVERAGE LIMIT: 7 of the 16 muscles. chest, upper-back, deltoids, lower-back,
+     gluteal, hamstring, quadriceps have a standard; abs, obliques, trapezius,
+     biceps, triceps, forearm, adductors, calves, tibialis do NOT. Those nine carry
+     the no-standard flag and read "no strength standard" - which means "no
+     statement is possible", NEVER "weak". Do not invent standards for them.
+
+  2. VOLUME - rolling four weeks
+     The same weighting the heatmap uses: primary 1.0, secondary 0.5, a duplicated
+     slug taking the maximum so one set is worth at most 1.0 to a muscle; warmups
+     and unfinished sets excluded; future-dated sessions ignored.
+     avg = (weighted sets in the last 28 days) / 4, and last7Days is reported
+     alongside because a user who changed programme two weeks ago is better
+     described by the short window.
+     Bands, exact: 0 = none ("no data"), >0-3.9 = minimal, 4-9.9 = low,
+     10-20 = productive, >20 = high. The top of the productive band is
+     SCORE_CONFIG.saturatingSets (20), shared with the body map so the two features
+     cannot disagree about what "a lot of weekly work" means.
+
+  3. DEVELOPMENT - within-user strength trend
+     Per exercise: the best e1RM of each session inside the last 12 weeks, split
+     into the first 6 and the last 6 weeks; changePct = (median(second half) -
+     median(first half)) / median(first half) * 100; both halves must be non-empty
+     and the two halves' representative points must be at least 28 days apart
+     (MIN_TREND_SPAN_DAYS in src/domain/trend.ts). Per muscle: the MEDIAN of those
+     per-exercise changes, restricted to exercises where the muscle is primary.
+     Bands, exact: <= -5 = declining, -5..+5 = stable, +5..+15 = steady, > +15 =
+     fast. It is a strength trend, NOT hypertrophy: technique, equipment, rest and
+     bodyweight all move an e1RM without any change in size.
+     Ranking is within the user only. "Fast" means fast relative to this user's
+     other muscles in the same window, never relative to other people.
+
+  4. GIRTH - optional, tape-measure size
+     Nine sites (five midline, four paired). Per site: the latest value; the delta
+     between the first and last reading when the history spans at least 8 weeks;
+     and for paired sites the left/right difference. There is no absolute size
+     norm, no percentile and no target centimetre anywhere.
+     Asymmetry: |left - right| >= 1.0 cm = notable (the side-imbalance flag),
+     0.5-0.99 cm = information only, < 0.5 cm = within measurement error and not
+     reported as a difference. There is no strength asymmetry, because no set
+     records a side.
+     Waist/hip/height live on a SEPARATE card (waistBands): waist-to-hip elevated
+     at >= 0.90 male / >= 0.85 female, waist-to-height as a screening flag at
+     >= 0.5, and the WHO waist bands >94/>80 cm increased and >102/>88 cm
+     substantially increased. They never contribute to a muscle's flag or status.
+
+  MEASUREMENT PROTOCOL (docs/MUSCLE_BALANCE.md 2.4, shown verbatim in
+  HowToMeasureSheet): same time of day each time; no training immediately before;
+  tape perpendicular to the limb or torso, flat, not pulled; two or three readings
+  averaged; the same side every time for paired sites; mark the site; no clothing
+  under the tape.
+  NOISE THRESHOLDS: the ISAK restricted profile's technical error is 0.5-1.0 cm.
+  The compact sites (neck, upperArm, forearm, calf) use 0.5 cm; the long-span sites
+  (shoulders, chest, waist, hips, thigh) use 1.0 cm. Any change smaller than the
+  site's threshold is noise, not progress, and the UI says so. These constants live
+  on GIRTH_SITES (noiseCm) in src/domain/girth.ts.
+
+  THE FLAGS, WITH SEVERITIES AND ORDER (emit in this order; the UI renders the
+  array as-is):
+     1. under-trained        action  avg > 0 and avg < 4 sets/week
+     2. weak-and-low-volume  action  tier <= 2 and avg < 10
+     3. strength-lag         watch   tier <= 2 and avg >= 10
+     4. low-volume           watch   avg 4-7.9
+     5. high-volume          watch   avg > 20
+     6. side-imbalance       action  girth |left - right| >= 1.0 cm
+     7. regressing           action  development status === 'declining'
+     8. strong               info    tier >= 4
+     9. fast-development     info    development status === 'fast'
+    10. no-standard          info    no anchor lift trains this muscle at all
+    11. insufficient-data    info    no strength, no development and no girth
+  Severity drives presentation only: action flags are surfaced first, watch flags
+  are shown with their reason, info flags are statements of fact. No flag is a
+  diagnosis and no flag changes the training log.
+
+  STATUS PRECEDENCE (first match wins):
+     1. lagging   any action flag;
+     2. strong    tier >= 4, or (tier >= 3 and development >= +5 % and
+                  avg <= 20) - BUT ONLY WHEN THE MUSCLE CARRIES NO WATCH FLAG;
+     3. on-track  any data at all;
+     4. no-data.
+  RESOLVED CONTRADICTION: docs/MUSCLE_BALANCE.md 4 said "strong when tier >= 4"
+  while 7 said hamstrings (tier 4, low-volume watch) are on-track. A WATCH FLAG
+  BLOCKS THE strong VERDICT (it never causes lagging). 7 is the acceptance
+  contract, 4 is read as "strong needs no watch flag". Do not "fix" this back.
+  Second resolved contradiction: under-trained requires avg > 0, because 2.2 rates
+  zero sets/week as "no data" - a muscle nobody has ever logged reports no-data
+  rather than an action flag, so a fresh install does not open on sixteen red rows.
+
+  THE LIFT-RATIO CARD (coaching heuristic, not a measurement): OHP / Bench
+  0.60-0.70, Row / Bench 0.70-0.80, Deadlift / Squat 1.10-1.25. A pair appears only
+  when BOTH lifts have a current (last-90-days) entry; outside the band the card
+  says "may be relatively behind", never "is".
+
+THE MUSCLE TAXONOMY (src/domain/muscles.ts)
+  The vocabulary is dictated by react-native-body-highlighter@3.2.0, whose four
+  shipped SVG assets declare exactly 23 slugs. Of those, 16 are skeletal muscle
+  and 7 are decorative landmarks that exist only so the silhouette reads as a
+  human body.
+
+  THE 16 SCORED MUSCLES (MuscleSlug), in MUSCLES display order:
+    core:      abs, obliques, lower-back
+    upper:     chest, upper-back, trapezius, deltoids, biceps, triceps, forearm
+    lower:     quadriceps, hamstring, gluteal, adductors, calves, tibialis
+
+  THE 7 DECORATIVE SLUGS (DECORATIVE_SLUGS) - never scored, never coloured,
+  rendered with hiddenParts so the map shows muscle anatomy only:
+    head, hair, neck, hands, feet, ankles, knees
+
+  TOTAL: 23 body slugs = 16 muscles + 7 decorative.
+
+  WHICH VIEW RENDERS WHICH SLUG (measured from the shipped assets, not the docs)
+    front: abs, adductors, ankles, biceps, calves, chest, deltoids, feet,
+           forearm, hair, hands, head, knees, neck, obliques, quadriceps,
+           tibialis, trapezius, triceps
+    back:  adductors, ankles, calves, deltoids, feet, forearm, gluteal, hair,
+           hamstring, hands, head, lower-back, neck, trapezius, triceps,
+           upper-back
+    Both views: adductors, calves, deltoids, forearm, trapezius, triceps
+    Front only: chest, abs, obliques, biceps, quadriceps, tibialis
+    Back only:  upper-back, lower-back, gluteal, hamstring
+  musclesForView(side) returns exactly this, and BodyMap builds its data array
+  from it so no rendered slug is ever omitted (see the library gotcha below).
+
+  THE GROUP MAPPING (MUSCLE_GROUP_TO_SLUGS, the real values)
+    chest       -> chest
+    back        -> upper-back, lower-back, trapezius
+    legs        -> quadriceps, hamstring, gluteal, calves, adductors
+    shoulders   -> deltoids, trapezius
+    arms        -> biceps, triceps, forearm
+    core        -> abs, obliques
+    fullBody    -> abs, obliques, lower-back, chest, upper-back, trapezius,
+                   deltoids, biceps, triceps, forearm, quadriceps, hamstring,
+                   gluteal, adductors, calves, tibialis
+  Note the table is MANY-TO-ONE: one stored coarse MuscleGroup maps to several
+  fine slugs. Only "chest" collapses to a single slug, because the asset models
+  the chest as one region. There are NO sub-groups in the library - no
+  upperChest, frontDeltoid or rearDeltoid - so a coarse group cannot be narrowed
+  at the taxonomy level and must distribute across every plausible fine slug.
+
+PER-EXERCISE TARGETING IS DERIVED, NOT PERSISTED  ** read this twice **
+  This is the single most surprising design decision in v1.1, and the one most
+  likely to confuse a successor reading the data model.
+
+  The stored Exercise carries exactly ONE coarse muscleGroup. That is enough to
+  group a library and to sum volume, but it cannot distinguish a barbell bench
+  press (chest primary, triceps and deltoids assisting) from a cable fly (chest
+  only). So src/domain/exerciseMuscles.ts layers fine-grained primary/secondary
+  targets ON TOP OF the stored group without touching the stored data:
+
+    SEED_EXERCISE_MUSCLES   Record<exerciseName, readonly MuscleTarget[]>
+                            one curated entry per seeded movement (40 entries)
+                            weight 1   = primary driver of the movement
+                            weight 0.5 = meaningful assistance
+    resolveMuscleTargets(exercise)
+                            explicit entry by NAME if present, otherwise the
+                            coarse group at full weight 1 for every slug of that
+                            group; never returns an empty list.
+
+  WHY BY NAME AND NOT BY ID
+    Exercise ids are generated at seed time (exerciseRepository.ensureSeeded), so
+    they differ per install; the curated names are stable. A renamed seed exercise
+    simply falls back to the group mapping - the feature degrades, it does not
+    break.
+
+  WHY THIS MATTERS FOR STORAGE
+    NOTHING IS PERSISTED AND NO MIGRATION WAS NEEDED. Exercise and WorkoutSession
+    shapes are unchanged from v1, every target list is computed from
+    (name, muscleGroup) at read time, and an old database from v1.0.0 opens
+    correctly with the body map fully working. If you are looking for the
+    migration that must have accompanied this feature: there isn't one, and that
+    is deliberate. Do NOT "fix" this by adding a muscleTargets column to Exercise;
+    it would need a migration, would go stale when a seed is renamed, and would
+    duplicate a table that is already pure data.
+    Consequence to accept: a custom exercise gets the full-weight group spread,
+    so a custom "back" lift over-credits the spine extensors a little. That is
+    documented in exerciseMuscles.ts and is judged acceptable.
+
+THE SCORING MODEL (src/domain/muscleStatus.ts)
+  One snapshot per (data version, mode, clock):
+    { bySlug: Record<MuscleSlug, MuscleActivity>, neglected: NeglectedMuscle[] }
+
+  MuscleActivity = { slug, weightedSets7d, lastTrainedISO?, daysSince?, level,
+                     intensity }
+
+  WHAT COUNTS
+    - only isDone sets, never isWarmup sets
+    - a contributing set is worth 1.0 for each primary target and 0.5 for each
+      secondary target (SCORE_CONFIG.secondaryWeight)
+    - a slug listed twice for one exercise takes the MAX weight, so one set is
+      worth at most 1.0 to a single muscle
+    - reps and weight are NOT required to be positive: a logged bodyweight set is
+      real stimulus even though calc.ts setVolume scores it 0
+    - weightedSets7d only sums sets inside the rolling window (last 7 calendar
+      days, today included), compared on LOCAL DAY boundaries via daysBetween
+    - daysSince / lastTrainedISO / neglected look at the whole supplied history,
+      not just the window
+    - sessions dated in the future are ignored defensively (clock skew, a manual
+      date edit); they cannot invent a negative "days since"
+    - sets of exercises missing from the library are skipped
+
+  VOLUME MODE (default) - thresholds in weighted sets per 7-day window, stated
+  exactly as implemented (lower bounds, half-open intervals):
+    weight == 0            -> level 0   grey   #3F3F46
+    0 < weight < 2         -> level 1   red    #EF4444
+    2 <= weight < 5        -> level 2   orange #F97316
+    5 <= weight < 10       -> level 3   yellow #EAB308
+    10 <= weight < 16      -> level 4   lime   #84CC16
+    weight >= 16           -> level 5   green  #22C55E
+  The underlying saturation curve is activityScore(n) = min(1, n / 20), so the
+  boundaries land on the fixed scores 0 / 0.1 / 0.25 / 0.5 / 0.8.
+
+  RECENCY MODE - thresholds in whole days since the last qualifying set:
+    never trained          -> level 0   grey   (no data)
+    days >= 8              -> level 1   red
+    6 <= days < 8          -> level 2   orange
+    4 <= days < 6          -> level 3   yellow
+    2 <= days < 4          -> level 4   lime
+    days < 2               -> level 5   green  (trained today or yesterday)
+
+  LEVEL_COLORS, in level order, exactly as exported:
+    index 0  '#3F3F46'  grey
+    index 1  '#EF4444'  red
+    index 2  '#F97316'  orange
+    index 3  '#EAB308'  yellow
+    index 4  '#84CC16'  yellow-green
+    index 5  '#22C55E'  green
+  In volume mode green means "trained a lot", red means "barely trained".
+  In recency mode the same colours mean the logical inverse: green = fresh,
+  red/grey = neglected. DO NOT reorder this array.
+
+  intensity = level + 1
+    That is a 1-BASED INDEX into the library's `colors` array, which is what
+    react-native-body-highlighter expects (intensity: 1 -> colors[0]). Level 0 maps
+    to intensity 1, so an untouched muscle still gets a fill. BodyMap actually
+    colours through `data[].color` (LEVEL_COLORS[level]) rather than through
+    intensity, because `color` has no off-by-one to get wrong; `intensity` is kept
+    on the snapshot because it is the library's native currency and the muscle
+    detail screen's level badge reads it conceptually. If you switch BodyMap to
+    intensity, remember the +1 - a level 5 muscle would otherwise render grey.
+
+  THE NEGLECTED LIST
+    At most 3 entries, most neglected first. Never-trained muscles sort first
+    (undefined daysSince), then by descending daysSince. A muscle trained today is
+    excluded. Ties keep MUSCLES order (Array#sort is stable), so a brand new
+    install always lists abs, obliques, lower-back.
+
+THE 1.1 OUT-OF-PLACE PERSISTENCE IS CLOSED (do not reintroduce it)
+  In v1.1 the body map's two preferences were persisted by app/(tabs)/index.tsx
+  under their own keys (ironlog.settings.gender, ironlog.settings.muscleColorMode)
+  because AppSettings did not have them yet. Since v1.2 they are ordinary fields:
+  AppSettings.bodyGender and AppSettings.muscleColorMode, with setters
+  setBodyGender / setMuscleColorMode on the settings store, read by
+  app/(tabs)/index.tsx through useSettings(), and written under the single
+  ironlog.v1.settings key. Consequences to preserve:
+    - a reset to defaults now clears them;
+    - the old keys are simply ignored if an upgraded install still has them (a
+      missing field falls back to the default, so no migration was needed);
+    - do not add a second module-level preference store to a screen. Preferences
+      belong to AppSettings + useSettings.
+
+DELETE CASCADE (src/data/repositories/internal/cascade.ts)
+  Deleting an Exercise removes every set of that exercise from every stored
+  session and deletes all of its personal records, with no undo. Sessions left
+  with zero sets are kept on purpose (the user may still want the entry and its
+  notes). The cascade operates on the storage keys directly to avoid an import
+  cycle, and uses the shared storage wrapper so it joins the same write queue.
+  Deleting a session deletes its embedded sets with it, atomically.
+
+STORAGE BEHAVIOUR
+  readJSON(key, fallback) never throws: it returns the fallback on a missing key,
+  invalid JSON or a storage failure. writeJSON serialises through a module-level
+  promise chain, so back-to-back writes are applied in call order. Also exported:
+  removeKey, readAllSnapshot (currently unused, existing groundwork for a backup
+  flow), clearAll, flushWrites (tests). One JSON blob per entity - fine for
+  thousands of sessions, not designed for millions. There is no migration path
+  yet; the "v1" segment reserves room for one.
+
+THE BODY-HIGHLIGHTER LIBRARY GOTCHAS  ** highest-value section for a successor **
+  Everything below was measured in
+  src/components/body/__tests__/bodyHighlighter.probe.test.tsx against the real
+  shipped assets, not read off the README. The
+  README is wrong in at least one place (it advertises an "abductors" slug the
+  assets do not contain). Do not "simplify" BodyMap without re-reading these.
+
+  1. defaultFill ONLY APPLIES TO SLUGS PRESENT IN `data`.
+     Every entry in the shipped assets carries its own hardcoded grey
+     ('#3f3f3f'), and that per-entry colour outranks defaultFill. So a slug you
+     OMIT from `data` renders in the asset's grey, NOT in your defaultFill.
+     Practical rule: emit an entry for EVERY muscle of the rendered view, or the
+     silhouette is unevenly grey. That is exactly why BodyMap builds its data
+     array from musclesForView(side) rather than from the snapshot's keys.
+
+  2. A SLUG ABSENT FROM A VIEW IS SILENTLY IGNORED.
+     `chest` exists only on the front asset. Passing chest data while rendering
+     `side="back"` neither throws nor warns - the slug is simply not drawn. No
+     error, no console message. Filter/label by view, or you will ship a bug you
+     cannot see. `upper-back`, `lower-back`, `gluteal` and `hamstring` are
+     back-only; `chest`, `abs`, `obliques`, `biceps`, `quadriceps` and `tibialis`
+     are front-only.
+
+  3. THERE ARE NO SUB-GROUPS.
+     The library has 23 flat slugs and nothing else. No upperChest, no
+     frontDeltoid / rearDeltoid, no biceps-long-head. A coarse MuscleGroup cannot
+     be narrowed at the taxonomy level (see MUSCLE_GROUP_TO_SLUGS), and no amount
+     of data modelling will make the drawing more granular than the assets.
+
+  4. THE WRAPPER HARDCODES A 200 x 400 POINT BOX.
+     SvgMaleWrapper and SvgFemaleWrapper both render height={400 * scale} and
+     width={200 * scale}. There is no height/width prop. All sizing therefore goes
+     through `scale`: BodyMap's bodyMapScale(requestedHeight, measuredWidth)
+     computes min(height / 400, measuredWidth / 200), clamped to 0.5..3, and skips
+     the width term until onLayout has reported a real width. If you want a
+     different figure size, change `scale` - do not set a height on the wrapper
+     View and hope.
+
+  5. NO PER-PATH COLOUR INTERPOLATION IS POSSIBLE.
+     The library owns every <Path>, and there is no ref, callback or prop that
+     hands one back. You can set a colour per muscle per render, and that is all.
+     Therefore: animations are WHOLE-FIGURE ONLY. BodyMap's transition is a short
+     opacity cross-fade (0.85 -> 1) over the new colours, keyed on a level
+     fingerprint, and it is skipped when Reduce Motion is on. Do not promise a
+     colour sweep between levels; it cannot be built on this library.
+     (A future re-implementation could animate by locking the figure into two
+     stacked <Body> layers with animated opacity - that is the only route, and it
+     doubles the drawing cost.)
+
+  6. COLOUR PRECEDENCE, highest first:
+       data[].styles.fill   >   data[].color   >   data[].intensity (indexed
+       into `colors`)   >   the asset's own per-path colour   >   defaultFill
+     Use `color`. `intensity` is a 1-based index, so any level -> intensity
+     mapping carries an unavoidable +1 and is easy to get wrong.
+
+  7. The press callback hands back whatever slug the pressed path declares -
+     including the 7 decorative landmarks and anything else. BodyMap funnels it
+     through resolvePressedMuscle() (which wraps isMuscleSlug) so only the 16
+     scored slugs can reach a route. Keep that guard.
+
+  8. `hiddenParts` genuinely removes a path; `disabledParts` keeps it visible but
+     greys it ('#EBEBE4') and strips its onPress. The map uses hiddenParts for the
+     7 decorative slugs, because a decapitated body reads as a bug.
+
+================================================================================
+6. FILE TREE (real files; verified against the filesystem)
+================================================================================
+
+app/
+  _layout.tsx                 root Stack: splash hand-off, SafeAreaProvider,
+                              ThemeProvider, AppBootstrap, StatusBar, per-route
+                              presentation options
+  index.tsx                   entry gate: spinner until settings hydrate, then
+                              redirect to /onboarding or /(tabs)
+  onboarding.tsx              three-slide welcome flow
+  workout.tsx                 live workout logger (fullScreenModal). No start
+                              gate: creates a draft on mount (only while the store
+                              is idle, ref-guarded for StrictMode) and calls
+                              discardIfEmpty() on unmount
+  exercise-picker.tsx         modal multi-select over the library; its footer hint
+                              follows the store state ("Select an exercise to log
+                              it right away" with no draft, "... to add" with one)
+  developer-export.tsx        developer export: format, preview, share, copy
+  bodyweight.tsx              body-weight entry, trend chart, entry list
+  muscle-balance.tsx          muscle balance: coverage strip, reference-sex prompt,
+                              focus card, 16-row table, strength vs intermediate,
+                              lift ratios, development, size and symmetry, the
+                              separate waist/health card, methodology sheet
+  measurements.tsx            tape measurements: nine sites, one entry per day,
+                              left/right, "How to measure" sheet
+  (tabs)/
+    _layout.tsx               five-tab bar with explicit SVG icons
+                              (Body, Exercises, History, Stats, Settings)
+    index.tsx                 the muscle body map home screen. Render order:
+                              header; active-workout banner (only when hasContent);
+                              CompositionCard (BMI / FFMI / lean mass); the
+                              always-available body-weight input; Front/Back switch,
+                              BodyMap + HeatmapLegend and the Start/Continue action;
+                              NeglectedList; MuscleListFallback; last workout; PR
+                              showcase; body-weight chart; quick actions; colour
+                              mode + figure
+    exercises.tsx             exercise library with search and filters
+    history.tsx               calendar + month-grouped session list
+    stats.tsx                 statistics, including the muscle-balance summary card
+                              with its "View" action into /muscle-balance
+    settings.tsx              units, appearance, body map, Body (height + body
+                              fat), training (rest + reference sex + measurement
+                              unit), data, health, developer export, about
+  exercise/
+    [id].tsx                  per-exercise detail, records, 1RM trend
+  muscle/
+    [slug].tsx                muscle detail: level badge, 3 stat tiles, 7-day
+                              chart, Strength / Development / Size cards, exercises
+                              that train it (primary first), recent sessions,
+                              "Train this muscle" action
+  session/
+    [id].tsx                  finished-session report: totals, per-exercise
+                              comparison, records, "Muscles trained" rollup,
+                              repeat, delete
+
+src/
+  components/
+    ui/
+      index.ts                barrel (14 primitives + types)
+      Screen.tsx              safe-area page container, scrolling or fixed
+      Card.tsx
+      Button.tsx              haptics
+      SectionHeader.tsx
+      StatTile.tsx
+      Chip.tsx
+      EmptyState.tsx
+      Stepper.tsx             haptics
+      ProgressRing.tsx        react-native-svg + core Animated
+      ListRow.tsx
+      SegmentedControl.tsx
+      Divider.tsx
+      FadeIn.tsx              core Animated + Reduce Motion aware
+      Sheet.tsx               haptics + safe-area insets
+      useReduceMotion.ts      AccessibilityInfo reduceMotion subscription
+    charts/
+      index.ts
+      BarChart.tsx            react-native-svg, own gradients
+      LineChart.tsx           react-native-svg, point selection
+    body/
+      index.ts                barrel for the five body components
+      BodyMap.tsx             the ONLY importer of react-native-body-highlighter.
+                              Owns data assembly (musclesForView), scale maths
+                              (bodyMapScale), press filtering (resolvePressedMuscle),
+                              level lookup (levelForMuscle), the accessibility
+                              label and the whole-figure cross-fade.
+      CompositionCard.tsx     the BMI / normalised-FFMI / lean-mass band above the
+                              map. Receives the derived BodyComposition plus
+                              hasHeight / hasBodyFat and never computes maths; each
+                              column degrades on its own; carries the "not medical
+                              advice" footnote.
+      HeatmapLegend.tsx       six LEVEL_COLORS swatches, each with a level number
+                              and a colour word in its label.
+      MuscleListFallback.tsx  the accessible / colour-blind list of all 16 muscles
+                              (always rendered, not a hidden fallback).
+      NeglectedList.tsx       up to 3 most-neglected rows, or an empty state.
+      __tests__/BodyMap.test.tsx             component + colour assertions
+      __tests__/bodyHighlighter.probe.test.tsx  the library contract, measured
+    balance/
+      index.ts                barrel for the five balance components
+      StrengthTierBadge.tsx   one muscle's tier pill, or "No standard"; the tier is
+                              always spelled out in words and the label reads
+                              "Strength level: Advanced, 4 of 5"
+      SignalBar.tsx           one 0..1 value as a single accessibilityRole
+                              ="progressbar"; signalBarPercent is exported because
+                              that number is what the suite can assert
+      BalanceRow.tsx          one muscle's four signals in one accessible row, with
+                              describeBalanceRow() composing the spoken sentence
+      FocusCard.tsx           the up-to-three action-flag rows, or a positive empty
+                              state
+      HowToMeasureSheet.tsx   the nine sites, the protocol, the 0.5-1.0 cm error band
+      __tests__/balance.test.tsx   all five, rendered through react-dom/server
+    icons/
+      index.ts                barrel - exactly 44 icons, no leaked internals
+      types.ts                IconProps, IconComponent
+      IconBase.tsx            shared Svg wrapper
+      defaults.ts             ICON_DEFAULT_COLOR (derived from darkTheme)
+      ArrowDownIcon.tsx  ArrowRightIcon.tsx  ArrowUpIcon.tsx
+      BackIcon.tsx       CalendarIcon.tsx    ChartIcon.tsx
+      CheckIcon.tsx      ChevronDownIcon.tsx  ChevronLeftIcon.tsx
+      ChevronRightIcon.tsx  ChevronUpIcon.tsx  CopyIcon.tsx
+      DocumentIcon.tsx   DownloadIcon.tsx    DumbbellIcon.tsx
+      ExternalLinkIcon.tsx  FilterIcon.tsx   FlameIcon.tsx
+      HeartIcon.tsx      HomeIcon.tsx        InfoIcon.tsx
+      LayersIcon.tsx     LibraryIcon.tsx     MinusIcon.tsx
+      MoonIcon.tsx       MoreIcon.tsx        NoteIcon.tsx
+      PencilIcon.tsx     PlayIcon.tsx        PlusIcon.tsx
+      RefreshIcon.tsx    RestIcon.tsx        ScaleIcon.tsx
+      SearchIcon.tsx     SettingsIcon.tsx    ShareIcon.tsx
+      SparkleIcon.tsx    StopIcon.tsx        SunIcon.tsx
+      TargetIcon.tsx     TimerIcon.tsx       TrashIcon.tsx
+      TrophyIcon.tsx     XIcon.tsx
+      __tests__/icons.test.tsx
+    dev/
+      ComponentGallery.tsx    design-QA surface, deliberately not a route
+
+  data/
+    storage.ts                typed AsyncStorage JSON layer, write queue and
+                              the STORAGE_KEYS map
+    seed/
+      exercises.ts            SEED_EXERCISES: 40 movements, pure data
+    repositories/
+      index.ts                barrel - the import surface for features
+      exerciseRepository.ts   CRUD, idempotent ensureSeeded, search
+      sessionRepository.ts    list, listInRange, getById, save (upsert), remove,
+                              getLastSessionForExercise,
+                              getPreviousSessionBefore, listForExercise, setMap
+      bodyWeightRepository.ts upsertForDate (one per day), list, latest,
+                              remove, series(days)
+      measurementRepository.ts list, latest, upsertForDate, remove, seriesForSite;
+                              one entry per day, sanitized on read and on write
+      personalRecordRepository.ts  replaceForExercise, list, remove
+      settingsRepository.ts   get, update, reset, clear, getCached,
+                              primeCache, subscribe
+      internal/cascade.ts     removeExerciseCascade
+
+  domain/
+    types.ts                  the six persisted entities, the draft types, the three
+                              measurement types (GirthSite, GirthReading,
+                              BodyMeasurementEntry), three enums, ordered label
+                              lists, DEFAULT_SETTINGS (incl. the four optional
+                              inputs: heightCm, bodyFatPercent, referenceSex,
+                              lengthUnit)
+    calc.ts                   estimateOneRepMax, setVolume, sessionVolume,
+                              sessionWorkingSetCount, sessionTotalReps,
+                              groupVolumeByMuscle, bestSetForExercise, detectPRs,
+                              compareWithPrevious, sessionStreakWeeks,
+                              trainingFrequency, weeklyVolumeSeries
+    bodyComposition.ts        BmiCategory, FfmiCategory, BodyComposition,
+                              computeBmi, bmiCategory, leanMassKg, computeFfmi,
+                              normalizeFfmi, ffmiCategory, computeBodyComposition,
+                              BMI_CATEGORY_LABELS, FFMI_CATEGORY_LABELS
+    muscles.ts                BodySide, BodySlug (23), MuscleSlug (16),
+                              MuscleRegion, MuscleDefinition, MUSCLES,
+                              DECORATIVE_SLUGS, isMuscleSlug, musclesForView,
+                              MUSCLE_GROUP_TO_SLUGS
+    exerciseMuscles.ts        MuscleTarget, SEED_EXERCISE_MUSCLES (40 curated
+                              entries), resolveMuscleTargets
+    muscleStatus.ts           MuscleLevel, ColorMode, MuscleActivity,
+                              NeglectedMuscle, MuscleStatusSnapshot, SCORE_CONFIG,
+                              activityScore, LEVEL_COLORS, levelForWeightedSets,
+                              levelForDaysSince, intensityForLevel,
+                              collapseTargetWeights, computeMuscleStatus
+    trend.ts                  median, mean, percentChange, round, isNoise,
+                              splitWindow, medianHalfChange
+    strengthStandards.ts      LiftKey, StrengthTier, LiftStandard, STANDARDS_VERSION,
+                              LIFT_STANDARDS (the five anchor lifts, male + female,
+                              five ratio thresholds each), ANCHOR_LIFT_KEYS,
+                              TIER_LABELS, anchorLiftForExerciseName,
+                              thresholdsFor, tierForRatio, percentOfIntermediate
+    girth.ts                  GirthSiteDefinition, GIRTH_SITES (nine sites with
+                              noiseCm), girthSite, girthTrend, SideAsymmetry,
+                              asymmetry, WaistBand, WaistAssessment, waistBands
+    muscleBalance.ts          MuscleBalanceSettings, BalanceFlagKey, FlagSeverity,
+                              MuscleBalanceStatus, VolumeBand, DevelopmentStatus,
+                              StrengthConfidence, BalanceFlag, MuscleStrength,
+                              MuscleVolume, MuscleDevelopment, MuscleGirth,
+                              MuscleBalanceRow, LiftRatioRow, WaistSummary,
+                              MuscleBalanceReport, computeMuscleBalance
+
+  features/
+    index.ts                  public barrel for the whole feature layer
+    internal/
+      store.ts                createStore / useStore
+      dataVersion.ts          bumpDataVersion / useDataVersion / getDataVersion
+    app/
+      AppBootstrap.tsx        startup gate: settings hydration + seeding
+    body/
+      useMuscleStatus.ts      cached muscle-status read model. Keyed on
+                              "<dataVersion>:<mode>:<clock>"; deep-frozen
+                              snapshots; computeAndCacheMuscleStatus +
+                              resetMuscleStatusCacheForTests for non-React callers.
+    balance/
+      useMuscleBalance.ts     cached muscle-balance read model. TWO caches: the raw
+                              (sessions, exercises, bodyWeights, measurements)
+                              lists keyed on dataVersion ALONE, and the computed
+                              reports keyed on
+                              "<dataVersion>:<referenceSex>:<heightCm>:<lengthUnit>:
+                              <clock>". Also emptyMuscleBalanceReport,
+                              computeAndCacheMuscleBalance,
+                              resetMuscleBalanceCacheForTests.
+      useMeasurements.ts      tape-measure read model: entries, latest, loading,
+                              reload, save, remove; readMeasurements /
+                              latestMeasurement / saveMeasurement /
+                              removeMeasurement are the non-React surface.
+    exercises/
+      useExercises.ts         useExercises, useExercise, library store
+      ExerciseFormSheet.tsx   create/edit form for a custom exercise
+    workout/
+      activeWorkoutStore.ts   the live workout state machine and the implicit
+                              session model: ensureStarted / createDraft are
+                              private, addExercise and addSet auto-start,
+                              hasContent + isDraftEmpty() + discardIfEmpty()
+                              separate a real draft from an untouched one
+      useRestTimer.ts         1 Hz countdown from an absolute endsAt
+      useWorkoutSummary.ts    finished session + comparison + PRs it produced
+    history/
+      useHistory.ts           sessions, sessionsByDay, monthSessions, remove
+    stats/
+      useStats.ts             volumeByMuscle, weeklyVolume, frequency,
+                              streakWeeks, totals, topPRs, exerciseNameById
+    bodyweight/
+      useBodyWeight.ts        range windows, series, latest, average, trendKg,
+                              save, remove
+    settings/
+      useSettings.ts          settings store + initSettings +
+                              getSettingsSnapshot + test reset helper; validates
+                              setHeightCm (100-250 cm) and setBodyFatPercent
+                              (3-60 %) by CLEARING out-of-range values; also
+                              setReferenceSex / setLengthUnit (clearable)
+    export/
+      projectMeta.ts          PROJECT_META - the app's self-description
+      developerExport.ts      Markdown builder + plain-text converter +
+                              share/copy transport
+      useDeveloperExport.ts   format state + memoised document + share/copy
+
+  lib/
+    dates.ts                  parseISODate, toISODate, todayISO, startOfDay,
+                              endOfDay, startOfWeek (Monday default),
+                              startOfMonth, endOfMonth, addDays, addMonths
+                              (clamps day-of-month), isSameDay, isSameMonth,
+                              daysBetween, formatDuration, formatWeight,
+                              formatShortDate, formatRelativeDay, monthGrid (42)
+    units.ts                  WeightUnit, KG_PER_LB, kgToLbs, lbsToKg,
+                              displayWeightFromKg, toKgFromDisplay,
+                              formatWeightWithUnit, roundTo, and the length half:
+                              LengthUnit, CM_PER_INCH, cmToIn, inToCm,
+                              displayLengthFromCm, formatLengthWithUnit
+    id.ts                     createId() - timestamp + counter + random base36
+
+  theme/
+    index.ts                  barrel
+    tokens.ts                 spacing, radius, fontSizes, fontWeights,
+                              lineHeights, durations, minTouchTarget (44),
+                              layout, fontFamily, tabularNums and the two
+                              concrete colour sets
+    ThemeProvider.tsx         dark/light/system resolution, persistence under
+                              ironlog.settings.themeMode, native root background
+                              sync via expo-system-ui, useTheme, useThemeMode
+
+TEST SUITES (27 files, 1007 tests - see section 9 for per-suite counts)
+  src/domain/__tests__/calc.test.ts
+  src/domain/__tests__/bodyComposition.test.ts
+  src/domain/__tests__/muscles.test.ts
+  src/domain/__tests__/exerciseMuscles.test.ts
+  src/domain/__tests__/muscleStatus.test.ts
+  src/domain/__tests__/trend.test.ts
+  src/domain/__tests__/strengthStandards.test.ts
+  src/domain/__tests__/girth.test.ts
+  src/domain/__tests__/muscleBalance.test.ts
+  src/data/__tests__/repositories.test.ts
+  src/data/__tests__/measurementRepository.test.ts
+  src/features/__tests__/activeWorkoutStore.test.ts
+  src/features/backup/__tests__/backup.test.ts
+  src/features/balance/__tests__/useMuscleBalance.test.ts
+  src/features/balance/__tests__/useMeasurements.test.ts
+  src/features/body/__tests__/useMuscleStatus.test.ts
+  src/features/export/__tests__/developerExport.test.ts
+  src/features/settings/__tests__/useSettings.test.ts
+  src/features/workout/__tests__/draftPersistence.test.ts
+  src/data/__tests__/draftRepository.test.ts
+  src/theme/__tests__/tokens.test.ts
+  src/lib/__tests__/dates.test.ts
+  src/lib/__tests__/units.test.ts
+  src/components/balance/__tests__/balance.test.tsx
+  src/components/body/__tests__/BodyMap.test.tsx
+  src/components/body/__tests__/bodyHighlighter.probe.test.tsx
+  src/components/icons/__tests__/icons.test.tsx
+
+SUPPORT FILES AT THE ROOT
+  package.json  app.config.ts  eas.json  tsconfig.json  jest.config.js
+  eslint.config.js  expo-env.d.ts  package-lock.json  .gitignore  AGENTS.md
+  LICENSE  README.md  KI_EXPORT.txt  ACKNOWLEDGEMENTS.md  CHANGELOG.md
+  docs/ARCHITECTURE.md  docs/BUILD_IOS.md  docs/DEPENDENCIES.md
+  docs/INSTALLATION.md  docs/IOS_READINESS.md  docs/TESTING.md
+  docs/MUSCLE_BALANCE.md  (the evidence record + normative definition of the
+                           muscle-balance feature, including section 11 on the
+                           resolved ambiguities)
+  assets/images/{icon.png, splash-icon.png, adaptive-icon.png, favicon.png}
+  .github/workflows/ios-build.yml
+
+================================================================================
+7. FEATURES IMPLEMENTED
+================================================================================
+
+Status vocabulary matches src/features/export/projectMeta.ts: done | partial |
+planned. Every "done" row below exists in the listed files today.
+
+FEATURE                                  STATUS   LOCATION
+---------------------------------------- -------- ------------------------------
+Muscle balance (four separate answers    done     app/muscle-balance.tsx
+per muscle, no single score: coverage             src/domain/muscleBalance.ts
+strip, reference-sex prompt, focus card,          src/features/balance/
+16-row table sortable by attention or             useMuscleBalance.ts
+name, strength vs intermediate, the               src/components/balance/
+three lift ratios, development, size and
+symmetry, and a separate waist/health
+card; a methodology sheet explains every
+threshold and every non-goal)
+Strength tiers vs bodyweight standards   done     src/domain/strengthStandards.ts
+(five anchor lifts, five tiers each,              src/domain/muscleBalance.ts
+male and female ratio tables, best e1RM           app/muscle/[slug].tsx
+of the last 90 days over the nearest
+weigh-in within 180 days; primary-target
+distribution only; 7 of 16 muscles, the
+other nine say "no strength standard")
+Tape measurements with symmetry (nine    done     app/measurements.tsx
+girth sites, five midline and four                src/domain/girth.ts
+paired, one entry per calendar day,               src/data/repositories/
+stored in cm and displayed in cm or in,           measurementRepository.ts
+left/right difference flagged at 1.0 cm,          src/features/balance/
+every delta compared with the 0.5-1.0 cm          useMeasurements.ts
+technical error, plus the protocol sheet)
+Waist / hip health reference (WHR, WHtR  done     src/domain/girth.ts
+and the WHO waist bands on their own              app/muscle-balance.tsx
+card; never part of a muscle ranking and
+never a diagnosis)
+Muscle body home screen (the anatomy     done     app/(tabs)/index.tsx
+map owns the first viewport: Front/Back           src/components/body/BodyMap.tsx
+switch, male/female figure, legend,               src/features/body/
+start/continue-workout CTA, above it the          useMuscleStatus.ts
+composition band and the weight input,
+then neglected list, accessible list,
+active-workout banner, last workout, PR
+showcase, body weight, quick actions,
+colour mode and figure controls)
+Log a set without starting a workout     done     src/features/workout/
+(logging the first exercise or set                activeWorkoutStore.ts
+creates the session implicitly, stamped           app/workout.tsx
+with a real startedAt; the workout screen         app/exercise-picker.tsx
+creates a draft on mount and discards it
+again on unmount when empty; the home
+banner reports only a draft that holds
+an exercise)
+Body-composition readout (BMI / FFMI /   done     src/domain/bodyComposition.ts
+lean mass above the map, each with a              src/components/body/
+category label and a "not medical                 CompositionCard.tsx
+advice" footnote; derived from the                app/(tabs)/index.tsx
+latest weigh-in plus the two optional
+settings; every column degrades on its
+own and links to Settings)
+Height and body-fat settings (optional   done     app/(tabs)/settings.tsx
+heightCm 100-250 cm and bodyFatPercent            src/features/settings/
+3-60 % in a Settings "Body" section;              useSettings.ts
+validated, rounded to one decimal, and            src/domain/types.ts
+CLEARED when out of range)
+Heatmap scoring (16 muscles, 6 discrete  done     src/domain/muscleStatus.ts
+levels, weighted sets over a rolling              src/components/body/
+7-day window, primary 1 / secondary 0.5,          HeatmapLegend.tsx
+warmups excluded)
+Volume / Recency colour mode (the same   done     src/domain/muscleStatus.ts
+six colours answer "how much this week"
+or "how long since"; toggle persisted)
+Muscle detail screen (level badge, 3     done     app/muscle/[slug].tsx
+stat tiles, 7-day weighted-set chart,            src/domain/exerciseMuscles.ts
+Strength / Development / Size cards,             src/components/balance/
+exercises that train the muscle primary
+first with 30-day usage, recent
+sessions, "Train this muscle" action)
+Neglected muscles (up to 3 least         done     src/components/body/
+recently trained, positive empty state)          NeglectedList.tsx
+Per-exercise muscle targeting (curated   done     src/domain/exerciseMuscles.ts
+primary/secondary targets for all 40             src/domain/muscles.ts
+seeded movements; DERIVED at read time
+from the exercise name, never persisted,
+so no storage migration was needed)
+Per-set muscle feedback (trained-so-far   done    app/workout.tsx
+line in the header, muscles on each
+exercise card, ~2 s banner naming the
+primary muscles a completed set just hit)
+Per-session muscle summary ("Muscles      done    app/session/[id].tsx
+trained": a body map from that session's
+sets only, per-muscle set/volume rows,
+per-muscle delta vs the previous session)
+Accessible muscle list (all 16 muscles    done    src/components/body/
+as plain rows with a dot, name and                MuscleListFallback.tsx
+recency; always rendered, the colour-
+blind and VoiceOver path through the map)
+Exercise library (40 seeded movements,   done     app/(tabs)/exercises.tsx
+create/edit/delete custom, muscle group           src/features/exercises/
+and equipment, case-insensitive search,           src/data/seed/exercises.ts
+filtering by muscle group)                        src/data/repositories/
+                                                  exerciseRepository.ts
+Live workout and set tracking (add        done    app/workout.tsx
+exercises and sets, edit reps/weight/RPE,         src/features/workout/
+mark done, warmup flag, duplicate and             activeWorkoutStore.ts
+delete sets; new sets inherit reps and
+weight from the previous set; no explicit
+start - the draft is created on arrival
+or by the first logged exercise/set, and
+an empty draft is discarded on exit)
+Exercise picker modal (search, filters,   done    app/exercise-picker.tsx
+grouped by muscle group, inline custom
+exercise creation, writes straight into
+the active draft)
+Rest timer (auto-starts on a completed    done    src/features/workout/
+work set, configured default duration,            useRestTimer.ts
+skip or +15 s, survives navigation,               app/workout.tsx
+derived from an absolute endsAt so it
+cannot drift)
+Workout sessions and summary (persist on   done   app/session/[id].tsx
+finish with duration, volume, working              src/features/workout/
+sets, total reps; per-exercise comparison          useWorkoutSummary.ts
+with the previous session; repeat and
+delete a session; editable title, notes
+and body weight)
+Body weight tracking (one entry per day,  done    app/bodyweight.tsx
+7/30/90/all-time windows, line chart with         src/features/bodyweight/
+point selection, latest/average/trend,            useBodyWeight.ts
+backfill chips for recent missed days)
+Progression and personal records          done    src/domain/calc.ts
+(maxWeight, maxReps, estimated1RM,                src/data/repositories/
+maxVolume; strict improvement only;               personalRecordRepository.ts
+recalculated when a session is finished)
+History and calendar (sessions grouped by done    app/(tabs)/history.tsx
+day, six-week month calendar with session         src/features/history/
+dots, month-capped navigation, month-             useHistory.ts
+grouped list of the 20 most recent
+sessions, session deletion)
+Statistics (volume by muscle group,       done    app/(tabs)/stats.tsx
+a muscle-balance summary card with a              src/features/stats/
+"View" action into /muscle-balance,               useStats.ts
+12-week volume trend, 8-week frequency,           src/features/balance/
+weekly streak, lifetime totals in kg or           useMuscleBalance.ts
+tonnes, top records, body-weight trend)
+Exercise detail (hero, current records,   done    app/exercise/[id].tsx
+estimated-1RM trend, recent sessions,
+per-session volume chart, edit sheet,
+not-found state for a deleted exercise)
+Onboarding (three paged slides, dots,     done    app/onboarding.tsx
+skip, persists onboardingCompleted)               app/index.tsx
+Settings (kg/lbs display unit,            done    app/(tabs)/settings.tsx
+dark/light/system theme, body map figure          src/features/settings/
+and colour mode, a Body section with the          useSettings.ts
+optional height and body-fat inputs, a            src/theme/ThemeProvider.tsx
+Training section with the default rest
+duration, the reference sex for strength
+standards (clearable) and the measurement
+unit, body-weight and library shortcuts,
+HealthKit placeholder switch, developer-
+export card, version/build/platform/
+storage about block)
+Developer export (Markdown or plain       done    app/developer-export.tsx
+text, live preview with character and             src/features/export/
+byte size, share sheet with clipboard             developerExport.ts
+fallback, copy, derived section list)             src/features/export/
+                                                  useDeveloperExport.ts
+                                                  src/features/export/
+                                                  projectMeta.ts
+Design system (14 UI primitives, 2 chart  done    src/components/ui/
+primitives, 5 body-map components,                src/components/charts/
+5 balance components, 44 SVG icons, dark          src/components/body/
+and light token sets with WCAG-AA                 src/components/balance/
+verified text pairs, 4pt spacing scale,           src/components/icons/
+44pt touch target, shared Reduce Motion           src/theme/tokens.ts
+hook)
+
+Also implemented but not user-facing:
+  - ComponentGallery (src/components/dev/ComponentGallery.tsx): renders every
+    primitive for design QA. Not wired to a route.
+  - readAllSnapshot() in src/data/storage.ts: reads every known key into one
+    object. Still no caller in the shipped app; backup goes through
+    backupRepository.readAll(), which is the six-repository API.
+
+WHERE THE REPO'S OWN DOCS STAND
+  As of the v1.3.0 muscle-balance release, README.md, CHANGELOG.md, KI_EXPORT.txt
+  and docs/ARCHITECTURE.md + docs/DEPENDENCIES.md + docs/IOS_READINESS.md +
+  docs/TESTING.md + docs/MUSCLE_BALANCE.md all describe the same tree this file
+  does: 18 route files in app/, 27 test suites, 1007 tests, a 1439-module iOS
+  bundle, the four optional inputs (heightCm, bodyFatPercent, referenceSex,
+  lengthUnit), the implicit-session model, persisted drafts, backup/restore/CSV at
+  format version 2, the muscle-balance feature with its four signals, and the web
+  trio as a preview only.
+  src/features/export/projectMeta.ts reports version 1.3.0 plus an "Unreleased"
+  changelog entry, and package.json + app.config.ts were bumped to 1.3.0 in the
+  same pass, so CHANGELOG.md, PROJECT_META, the About block and the build all agree.
+  KNOWN DOCUMENTATION DRIFT worth watching:
+    - docs/MUSCLE_BALANCE.md is the normative definition and section 11 records the
+      four contradictions the implementation resolved (watch blocks strong,
+      under-trained needs avg > 0, waist ratios use 3 decimals, the girth trend
+      needs 8 weeks). Read 11 before "correcting" section 4 or 3.4.
+    - The same document once named the measurement repository
+      "bodyMeasurementRepository"; the code exports measurementRepository. The code
+      is right and the document has been corrected.
+  REMAINING GUIDANCE:
+    - Test counts drift by design; when in doubt run `npx jest --ci` and trust the
+      output, not any document.
+    - Coverage figures move too. The measured all-files figures on this tree are
+      statements 93.92, branches 90.41, functions 92.60, lines 94.65. If a document
+      disagrees with `npx jest --ci --coverage`, the command wins.
+
+================================================================================
+8. WHAT IS NOT IMPLEMENTED
+================================================================================
+
+  - Backup / restore / CSV. IMPLEMENTED (Settings -> Data -> Backup & restore): a
+    versioned JSON document (format "ironlog-backup", VERSION 2, which added the
+    tape measurements) of exercises, sessions, weigh-ins, records, settings and
+    measurements, shareable or copyable; sessions/sets as RFC-4180 CSV; and a
+    validated, count-previewed restore that replaces local data only after
+    confirmation. Files: src/features/backup/ (backup.ts, useBackup.ts,
+    BackupSheet.tsx) and src/data/repositories/backupRepository.ts.
+  - Muscle-balance non-goals, stated so they are not "fixed" later: NO 0-100
+    overall balance score (no published weighting of four signals exists); NO
+    absolute circumference norms or ANSUR-II percentiles (a validated general
+    population norm does not exist, and a percentile would make the size card look
+    normative while resting on a dataset collected for another purpose); NO Navy
+    body-fat from girth (a circumference equation stacked on a 0.5-1.0 cm error
+    produces false precision that starts to look like a diagnosis); NO strength
+    asymmetry (it needs a side per set, which is a schema change and a logging flow
+    users will not reliably follow - only girth asymmetry exists); NO RPE-weighted
+    volume (v1 counts every completed non-warmup set, whatever its RPE, because RPE
+    is optional in the logger, so the volume rating is an upper bound on hard-set
+    volume); NO waist-based diagnosis; NO prediction of what to train next week.
+  - HealthKit integration. Not implemented. AppSettings.healthKitEnabled exists as
+    a placeholder; the Settings switch only records intent. No entitlement, no
+    native module, nothing read from or written to the Health app.
+  - Cloud sync, accounts, multi-device restore. Deliberately out of scope for v1;
+    would require a backend and conflict resolution.
+  - Apple Watch app. Not started; would need a separate watchOS target and a native
+    bridge.
+  - Local notifications. None. The rest timer posts nothing, and there are no
+    workout reminders. Because iOS pauses JS timers while suspended, the rest
+    countdown visually jumps when the app returns (the absolute endsAt is correct,
+    so it resyncs rather than drifts).
+  - Automatic / cloud backup. Backup is a manual file the user owns: there is no
+    scheduled upload, no server-side copy, no merge and no multi-device sync.
+  - Draft persistence caveat. The active workout IS persisted now (400 ms debounce,
+    flushed on background, restored at startup), but recovery is best-effort: a hard
+    kill inside the debounce window can lose the last edit, and nothing expires an
+    old draft automatically.
+  - Body-composition history. BMI, lean mass and FFMI are derived from the latest
+    weigh-in plus the current settings and nothing derived is stored, so there is no
+    BMI/FFMI chart over time and correcting a stored weight or the height changes
+    today's band retroactively.
+  - Any real body-composition measurement. The app never reads a scale, DEXA or any
+    other device; body fat is a number the user types, and the BMI/FFMI bands are
+    estimates and a fitness interpretation, not a medical classification.
+  - Localisation. English only. All UI copy is hardcoded English; there is no i18n
+    layer, no translation files, no locale-aware formatting.
+  - iPad. Disabled: app.config.ts sets ios.supportsTablet = false. No split view,
+    no regular-width layout. Orientation is portrait only.
+  - Workout templates / saved plans. "Repeat this workout" replays a finished
+    session's exercise list; that is not a template.
+  - Editing individual sets of a finished session. Title, notes and bodyWeightKg
+    are editable on app/session/[id].tsx; correcting a single set is intentionally
+    out of scope (repeat the workout instead). sessionRepository.save already
+    accepts a whole session, so an editor is a UI-only change if you want it.
+  - Chart zoom, pan or value tooltips beyond point selection.
+  - A formal VoiceOver audit. Every interactive element sets a role and label,
+    minTouchTarget is respected and Reduce Motion is honoured, but no audit has
+    been performed against a real device with VoiceOver. The body map is the one
+    screen where this matters most: it draws to an image role with one summary
+    label, and the full detail lives in MuscleListFallback.
+  - Per-path colour animation on the body map. The library owns its SVG paths, so
+    there is no way to interpolate a single muscle's fill; the only transition is
+    a whole-figure opacity cross-fade (see the gotchas in section 5).
+  - Web as a product. react-dom / react-native-web / @expo/metro-runtime are
+    declared and there is a web block in app.config.ts (platforms is
+    ['ios', 'android', 'web'] with web.output 'single'), but nothing is tested in a
+    browser and the share sheet, file system and haptics degrade there. Preview
+    only. Do not treat web as a supported target.
+  - Android in practice. Configured, never built. The UI was tuned on iOS.
+  - Rest timer local notification on background/foreground transition.
+  - Plate calculator and warmup-set generator.
+  - App Store / TestFlight submission. No build history exists in this repository.
+
+================================================================================
+9. TESTS
+================================================================================
+
+HOW TO RUN
+  npx jest --ci                  the CI gate: fails on a missing snapshot
+                                 instead of writing one
+  npm test                       local run (jest)
+  npx jest --ci --coverage       adds the coverage report and enforces the
+                                 thresholds in jest.config.js
+  npx jest <path>                one suite
+  npx jest -t "<name>"           one test by name
+
+SUITE INVENTORY - 27 suites, 1007 tests, 0 snapshots, all passing
+  src/components/icons/__tests__/icons.test.tsx             187 tests
+  src/domain/__tests__/muscleStatus.test.ts                  71 tests
+  src/domain/__tests__/muscleBalance.test.ts                 60 tests
+  src/domain/__tests__/calc.test.ts                          58 tests
+  src/features/settings/__tests__/useSettings.test.ts        52 tests
+  src/data/__tests__/repositories.test.ts                    44 tests
+  src/features/export/__tests__/developerExport.test.ts      42 tests
+  src/lib/__tests__/dates.test.ts                            41 tests
+  src/domain/__tests__/bodyComposition.test.ts               39 tests
+  src/domain/__tests__/trend.test.ts                         36 tests
+  src/domain/__tests__/girth.test.ts                         33 tests
+  src/lib/__tests__/units.test.ts                            33 tests
+  src/domain/__tests__/exerciseMuscles.test.ts               32 tests
+  src/domain/__tests__/muscles.test.ts                       32 tests
+  src/features/__tests__/activeWorkoutStore.test.ts          32 tests
+  src/theme/__tests__/tokens.test.ts                         31 tests
+  src/components/body/__tests__/BodyMap.test.tsx             29 tests
+  src/features/backup/__tests__/backup.test.ts               28 tests
+  src/domain/__tests__/strengthStandards.test.ts             26 tests
+  src/data/__tests__/measurementRepository.test.ts           23 tests
+  src/components/balance/__tests__/balance.test.tsx          20 tests
+  src/components/body/__tests__/bodyHighlighter.probe.test.tsx  14 tests
+  src/data/__tests__/draftRepository.test.ts                 12 tests
+  src/features/body/__tests__/useMuscleStatus.test.ts        10 tests
+  src/features/balance/__tests__/useMuscleBalance.test.ts     9 tests
+  src/features/balance/__tests__/useMeasurements.test.ts      8 tests
+  src/features/workout/__tests__/draftPersistence.test.ts     5 tests
+                                                           --------
+                                                           1007 tests
+
+  WHAT CHANGED IN THE v1.3.0 PASS (8 new suites, 231 tests):
+    - trend.test.ts (36), strengthStandards.test.ts (26), girth.test.ts (33) and
+      muscleBalance.test.ts (60) cover the four new domain modules. 14 of the 60
+      are the SECTION 7 ACCEPTANCE FIXTURE of docs/MUSCLE_BALANCE.md: one fixed
+      input (male, 80 kg, 180 cm, frozen clock) and one fixed expected output, so a
+      moved Epley constant, tier clamp, weigh-in lookup, median or band edge fails
+      loudly. That fixture is the project's reference example of a table-driven
+      domain test.
+    - measurementRepository.test.ts (23) covers the new collection and its
+      sanitizers by writing raw payloads straight to AsyncStorage and reading them
+      back through list(), so the untrusted input arrives exactly as production
+      would see it.
+    - useMuscleBalance.test.ts (9) and useMeasurements.test.ts (8) drive the hooks'
+      non-React surfaces (computeAndCacheMuscleBalance, emptyMuscleBalanceReport,
+      resetMuscleBalanceCacheForTests, readMeasurements, saveMeasurement, ...)
+      against the real repositories. The balance suite pins the two-cache split: a
+      settings change recomputes WITHOUT a storage round trip, and switching back
+      to a computed combination returns the identical frozen object.
+    - balance.test.tsx (20) renders the five new components through react-dom/server
+      with react-native-svg, react-native-safe-area-context and AsyncStorage mocked.
+  Suites that grew: units 19 -> 33 (the length half), backup 16 -> 28 (v2
+  measurements), useSettings 43 -> 52 (reference sex + measurement unit).
+
+COVERAGE POLICY (jest.config.js)
+  collectCoverageFrom (business logic only):
+    src/domain/**/*.ts
+    src/lib/**/*.ts
+    src/data/repositories/**/*.ts
+    src/data/storage.ts
+    src/features/export/**/*.ts
+    !**/__tests__/**  !**/*.test.ts
+  coverageThreshold global: statements 80, branches 75, functions 80, lines 80.
+  Thresholds are FLOORS, not targets. Only raise one to a number you have actually
+  measured.
+  Measured on this tree: statements 93.92, branches 90.41, functions 92.60,
+  lines 94.65. The four new domain modules sit at 100 % statements
+  (girth 100/100/100/100, strengthStandards 96.15/94.44/100/100,
+  trend 98.55/98.24/100/100, muscleBalance 97.08/95.30/98.07/100) and
+  measurementRepository at 100/100/100/100.
+
+WHAT IS NOT COVERED, AND WHY
+  No test renderer is installed (React 19 dropped react-test-renderer, and
+  @testing-library/react-native is not a dependency). So:
+    - app/** screens and routes: not covered.
+    - src/components/**: not covered by mounting, EXCEPT:
+        * the icon set, which calls each component as a plain function and
+          inspects the returned element tree;
+        * the body components, which are rendered through react-dom/server with
+          react-native-svg mocked, so the real per-path fill colours can be
+          asserted (see the two techniques below).
+    - Render-bound hooks (useSettings, useHistory, useStats, useBodyWeight,
+      useExercises, useRestTimer, useWorkoutSummary, useDeveloperExport, useTheme,
+      useMuscleStatus, useMuscleBalance, useMeasurements): their logic is covered
+      through the store, repository or pure module they delegate to; only the React
+      binding is unexercised.
+    - Native transport (file write, clipboard, share sheet) is not covered.
+  If a screen ever needs real coverage, adding @testing-library/react-native as a
+  dev dependency is the one justified exception - dev-only, it does not enter the
+  EAS build. Do not add it casually.
+
+THE TWO NON-OBVIOUS TEST TECHNIQUES IN THIS REPO (copy them, do not reinvent them)
+  A. react-dom/server + a mocked react-native-svg, to assert REAL fill colours.
+     src/components/body/__tests__/bodyHighlighter.probe.test.tsx and
+     src/components/body/__tests__/BodyMap.test.tsx. `react-test-renderer` does
+     not resolve under React 19, and the body component calls hooks, so it cannot
+     be called as a plain function either. Instead:
+       - jest.mock('react-native-svg', ...) replaces Svg / Path / G / Circle /
+         Rect with plain host elements that RECORD their props (id, fill, stroke,
+         onPress) into a module-level array;
+       - the element is rendered with react-dom/server renderToStaticMarkup, which
+         runs the real hooks path with no renderer and no native code;
+       - the test then asserts on the captured <Path> props - i.e. on the colours
+         the component actually decided, not on a re-derivation of them.
+     BodyMap.test.tsx goes one step further and wraps the body-highlighter module
+     so the exact onBodyPartPress handler BodyMap built can be invoked directly,
+     which is the only way to reach the decorative-slug guard (those parts are
+     hidden from the drawing, so no press target exists for them).
+     Silence react-dom's DOM-prop warnings around the render, and reset the
+     capture array at the start of every render helper.
+
+  B. react-test-renderer is UNAVAILABLE under React 19, so hooks are tested
+     through their module stores.
+     src/features/body/__tests__/useMuscleStatus.test.ts is the model: the hook
+     itself is never mounted. The non-React surface it is built on -
+     computeAndCacheMuscleStatus(), emptyMuscleStatusSnapshot() and
+     resetMuscleStatusCacheForTests() - is driven directly against the real
+     repositories and the official AsyncStorage mock. That proves the loading
+     placeholder is complete, that a snapshot is derived from real stored
+     sessions, that the (dataVersion, mode) cache gates the storage reads, and
+     that a bumpDataVersion() produces a new snapshot.
+     The same shape exists for the other stores: activeWorkoutStore has a
+     non-React test facade, and the settings store exposes initSettings(),
+     getSettingsSnapshot() and resetSettingsStoreForTests(). Follow that pattern
+     rather than adding a renderer.
+
+TEST CONVENTIONS (details in docs/TESTING.md)
+  - Location: src/<area>/__tests__/<subject>.test.ts(x), next to the code.
+  - Imports always through the @/ alias. Never a relative ../../ path into src/.
+  - AsyncStorage: jest.mock with the official mock
+    ('@react-native-async-storage/async-storage/jest/async-storage-mock') and
+    AsyncStorage.clear() in beforeEach. Use jest.requireActual inside the factory.
+  - Build fixtures with small local factories taking Partial<T> overrides. Never
+    share fixtures across suite files.
+  - Never depend on the wall clock: prefer an injected now, otherwise
+    jest.useFakeTimers() + jest.setSystemTime() and restore in a finally.
+  - Assert behaviour and information, not whole snapshots. The suite has zero
+    snapshots on purpose.
+  - Tests are type-checked: no any, no @ts-ignore, no non-null assertions.
+
+================================================================================
+10. BUILD AND INSTALL
+================================================================================
+
+THE PATH (Windows -> EAS -> iPhone)
+  There is no ios/ directory. Windows cannot compile or sign iOS binaries.
+  Every signed artifact comes from EAS Build's cloud macOS runners:
+    npx eas-cli@latest login
+    npx eas-cli@latest build --platform ios --profile development
+    npx eas-cli@latest build --platform ios --profile preview
+    npx eas-cli@latest build --platform ios --profile production
+    npx eas-cli@latest submit --platform ios --profile production
+  requires eas-cli >= 16.0.0 (eas.json declares it) and Node 20+.
+  Development-time alternatives on the Mac-less machine: none for iOS binaries.
+  npx expo export --platform ios DOES work on Windows and proves the JS bundle
+  compiles without any signing material.
+
+PROFILES (eas.json)
+  development   distribution internal, developmentClient true, channel
+                development, ios.simulator false
+  preview       distribution internal, channel preview
+  production    distribution store, channel production, autoIncrement true
+  cli.appVersionSource is "remote": EAS owns the version/build numbers, so
+  app.config.ts ios.buildNumber is only the initial value.
+
+CRITICAL PREREQUISITE
+  app.config.ts reads extra.eas.projectId from process.env.EAS_PROJECT_ID and
+  falls back to ''. That fallback keeps expo config, expo-doctor and Jest working
+  on a fresh clone, and is exactly why "eas build" fails with "EAS project not
+  configured" until you run eas init and export EAS_PROJECT_ID (or hardcode the
+  printed id). expo-doctor stays green either way - this is not a config error.
+
+INSTALL OPTIONS
+  1. EAS internal distribution (recommended; no Mac needed). The device UDID must
+     be registered before the build (eas device:create, then rebuild), and iOS
+     ad-hoc signing needs a paid Apple Developer account. Install from the EAS
+     build page link or the QR code, then trust the developer certificate in
+     Settings -> General -> VPN & Device Management. Testers need no Expo account.
+  2. Sideloadly / AltStore with a FREE Apple ID. Download the .ipa from the EAS
+     build page and re-sign it locally. Real constraints: 7-day provisioning
+     expiry, 3 sideloaded apps per Apple ID, weekly re-signing, no push
+     entitlement, no App Store Connect features. Reinstalling over the existing
+     app keeps data (same bundle id). You still need an .ipa from a paid account.
+  3. Xcode (only if a Mac is ever available): eas build --platform ios --profile
+     development --local, or npx expo run:ios [--device], which generates ios/
+     from app.config.ts, installs pods and builds.
+  "eas build --platform ios --local" fails on Windows ("command not found:
+  xcodebuild"). The generated ios/ is build output: gitignored, never committed,
+  never hand-edited. Regenerate with npx expo prebuild --clean.
+
+CI
+  .github/workflows/ios-build.yml runs on macos-14: npm ci, npx tsc --noEmit,
+  npx jest --ci, npx expo-doctor, then (only when an EXPO_TOKEN secret exists) the
+  EAS build itself, with a second job that runs an unsigned
+  npx expo export --platform ios --output-dir dist-check to prove the bundle
+  compiles without any Apple account. The workflow never hardcodes a secret.
+  Trigger: workflow_dispatch (with a profile choice) and pushes of v* tags.
+
+DATA LOSS WARNING TO COMMUNICATE TO USERS
+  All data is on-device AsyncStorage. Reinstalling, deleting or offloading the app
+  deletes every session, record and body-weight entry. A manual JSON backup (Settings
+  -> Data -> Backup & restore) is the only way to recover it; there is no cloud
+  backup and no automatic upload.
+
+================================================================================
+11. CONVENTIONS AND STYLE
+================================================================================
+
+REFERENCE IMPLEMENTATION TO IMITATE
+  app/(tabs)/index.tsx (the muscle body home screen) is the file to read before
+  writing a new screen. It demonstrates, in this order: a documented header
+  comment stating what the screen reads and why; module-scope constants with a
+  comment each (RANGE_DAYS, STAGGER_MS, PR_TILE_WIDTH, BODY_MAP_HEIGHT,
+  SIDE_OPTIONS, COLOR_MODE_OPTIONS); module-scope navigation helpers so callbacks
+  are referentially stable for free; small pure helper functions above the
+  component (prTypeLabel, greetingFor, elapsedSince, formatPrValue); `memo`ed
+  section components with primitive/stable props so the 1 Hz workout clock cannot
+  re-render the map, the lists or the charts; five feature hooks and nothing else;
+  derived values in useMemo with real dependencies; a duration clock derived from
+  an absolute startedAt against a 1 Hz tick that exists ONLY while the workout is
+  running AND the tab is focused; handlers in useCallback; every colour from
+  useTheme(); FadeIn with a staggered delay per section; and one StyleSheet.create
+  at module scope at the bottom of the file.
+  app/(tabs)/stats.tsx and app/bodyweight.tsx are equally good references for a
+  data-heavy screen, and app/muscle/[slug].tsx is the reference for a detail route
+  (parameter narrowing with a type guard, a pinned action bar, a not-found state,
+  and a confirmation sheet for a destructive alternative).
+
+COMMENT VOICE
+  Comments explain DECISIONS and TRAPS, never mechanics. Real examples of the
+  expected register, taken from this codebase:
+    - why a FlatList is not inside Screen's ScrollView (it would lose
+      virtualisation and break the scroll gesture)
+    - why two native modals need a hand-off delay (iOS ignores a present request
+      that lands while the previous modal is dismissing)
+    - why an accessibility label is not added to a SegmentedControl wrapper (it
+      would collapse the segments into one VoiceOver stop)
+    - why the clock is derived from an absolute timestamp rather than counted
+      (a dropped frame cannot make it drift)
+  Each exported symbol gets a one-line JSDoc. Each file starts with a block
+  comment. Do not narrate what the code already says.
+
+STYLESHEET AND LAYOUT
+  - One const styles = StyleSheet.create({...}) at module scope, at the bottom of
+    the file. Never inside a component. The token layer is static precisely so
+    static values can live there.
+  - Only colours are dynamic, applied inline via useTheme(): 
+    style={[styles.row, { backgroundColor: colors.surface }]}.
+  - Use spacing / radius / fontSizes / fontWeights / lineHeights / layout /
+    minTouchTarget from @/theme. Numeric literals belong in named constants with
+    a comment, not scattered in JSX.
+  - Numeric columns use fontFamily.mono plus ...tabularNums.
+  - Prefer minHeight over height around anything containing text, so Dynamic Type
+    can grow it. Never hardcode a height that clips a label.
+  - Memoise row components (memo) and pass store action functions directly: they
+    are module-level constants, so their identity is stable and a stepper press
+    only re-renders the card that owns the changed set.
+
+ACCESSIBILITY REQUIREMENTS (non-negotiable)
+  - 44pt minimum touch targets (minTouchTarget). Small glyphs get hitSlop or a
+    44pt minWidth/minHeight, never a smaller tap area.
+  - Every interactive element sets accessibilityRole and an accessibilityLabel
+    that states what it does, including context ("Open workout from Tuesday",
+    "Remove entry from 3 March"). Add accessibilityHint where the action is not
+    obvious, and accessibilityState for selected / disabled / checked.
+  - accessibilityRole="header" on screen titles, not on decorative labels.
+  - Dynamic Type: no fixed heights around text, numberOfLines where truncation is
+    acceptable, and layouts that wrap instead of clipping.
+  - Reduce Motion: any animation must consult
+    src/components/ui/useReduceMotion.ts (AccessibilityInfo.isReduceMotionEnabled
+    plus a reduceMotionChanged subscription). FadeIn already does this and paints
+    its end state immediately when motion is reduced, with a 200 ms timeout
+    fallback so content can never stay invisible. Never animate without it.
+  - Haptics are always fire-and-forget with a .catch(() => {}) - they are
+    unavailable in the simulator, the web runtime and low power mode.
+
+OTHER CONVENTIONS
+  - Import routes from @/features (the barrel), not from feature subfolders.
+  - Errors from user-triggered writes are caught and logged with
+    console.warn('[IronLog] <what failed>.', error). Never let a repository
+    rejection surface as an unhandled promise.
+  - Loading states are derived from data (a settled data version, a forced-read
+    counter) rather than held as a separate boolean whenever possible.
+  - Never read the clock during render without a comment; prefer injecting now or
+    reading it once per mount in a useMemo.
+
+================================================================================
+12. WHERE TO START AS THE NEXT AGENT
+================================================================================
+
+Prioritised, concrete, and each one names the files it touches.
+
+ALREADY DONE IN 1.2 - do not redo it: the two body-map preferences were folded into
+AppSettings (bodyGender, muscleColorMode) with setBodyGender / setMuscleColorMode on
+the settings store, the local preference store and its two AsyncStorage keys were
+deleted, and app/(tabs)/index.tsx now reads them through useSettings(). If you see
+older notes telling you to do this, they describe the 1.1 build.
+
+0. Body-composition history (small, self-contained, and the obvious next step now
+   that the band exists). The band reads the newest weigh-in plus the current
+   settings, so a corrected height silently rewrites "today" and there is no trend.
+   Files: a new read model in src/features/body/ (for example a
+   useBodyCompositionHistory module) that walks bodyWeightRepository.series() and
+   recomputes computeBodyComposition per entry with the CURRENT settings, a chart on
+   the home screen or a new route reached from the CompositionCard's footnote, and
+   src/features/export/projectMeta.ts (roadmap item -> feature). Decide consciously
+   whether to store derived snapshots or recompute them: recomputing needs no
+   migration and stays consistent when the settings change, which is the option that
+   matches the rest of this codebase.
+
+1. DONE (Unreleased): CSV / JSON backup and restore of training data.
+   Shipped as src/features/backup/ (backup.ts, useBackup.ts, BackupSheet.tsx) plus
+   src/data/repositories/backupRepository.ts, opened from Settings -> Data. No new
+   dependency was needed: expo-file-system SDK 58 provides File.pickFileAsync() and
+   File.text(), so expo-document-picker was not added. Keep it in mind as the
+   reference for any future import/export work, and do not re-implement it.
+   The format is now VERSION 2 (tape measurements); a v1 file still restores.
+
+2. DONE (Unreleased): persist the in-progress workout draft.
+   Shipped as src/data/repositories/draftRepository.ts (types in src/domain/types.ts) under
+   ironlog.v1.activeWorkout, with commit() as the single mutation/write path, an
+   AppState background flush and initActiveWorkout() in AppBootstrap. Note the
+   deliberate choices: 400 ms debounce, sanitize-on-read, drop an expired rest
+   timer, and never overwrite a draft created while the restore was in flight.
+
+3. DONE (v1.3.0): muscle balance - strength, volume, development and size.
+   Shipped as src/domain/{trend,strengthStandards,girth,muscleBalance}.ts, the
+   measurement types + ironlog.v1.measurements + measurementRepository, the two
+   hooks in src/features/balance/, the five components in src/components/balance/,
+   the routes /muscle-balance and /measurements, and the Strength / Development /
+   Size cards on the muscle detail screen. The methodology is docs/MUSCLE_BALANCE.md
+   and its section 11 records the resolved ambiguities - read it before changing a
+   threshold. If you extend the anchor-lift coverage, add a real table to
+   LIFT_STANDARDS and bump STANDARDS_VERSION; never invent a standard for a muscle
+   that has no validated one, and never infer referenceSex from bodyGender.
+
+4. HealthKit write access for workouts and body weight. The settings flag already
+   exists as a placeholder.
+   Files: a new native module (HealthKit is not in Expo Go; this REQUIRES a new
+   development build), app.config.ts for the entitlement and Info.plist usage
+   strings, src/features/settings/useSettings.ts to make healthKitEnabled real,
+   and app/(tabs)/settings.tsx to stop describing it as "Not connected yet".
+   Gate every write behind the flag and handle "permission denied" as a normal
+   state, not an error.
+
+5. Session templates ("Push A") so a session can start from a plan.
+   Files: a new entity in src/domain/types.ts (Template with an ordered exercise
+   list), a templateRepository, a new AsyncStorage key, a read model in
+   src/features/, a new route file in app/ for the template list, and an entry
+   point in app/(tabs)/index.tsx. "Repeat this workout" in app/session/[id].tsx is
+   the existing seed of this behaviour - read it first.
+
+6. Local notifications for rest completion and workout reminders.
+   Files: expo-notifications (not installed; a new development build is required),
+   app.config.ts plugin config, and src/features/workout/useRestTimer.ts plus
+   activeWorkoutStore.startRest to schedule/cancel. This fixes the documented
+   "countdown jumps after backgrounding" limitation, which cannot be fixed in JS
+   alone.
+
+7. Localization scaffolding (English only today).
+   Files: extract every user-facing string from app/**/*.tsx and
+   src/features/**/*.tsx into a message catalogue, add a lookup layer in
+   src/lib/ (do not adopt a library without a deliberate decision), and remember
+   dates/weights/lengths already route through src/lib/dates.ts and
+   src/lib/units.ts, so those are the only formatting seams.
+   app/(tabs)/history.tsx currently spells month and weekday names out as constants
+   on purpose - a locale-aware label would make the calendar header differ between
+   devices and test runs.
+
+8. RPE-weighted volume (the muscle-balance phase 2).
+   docs/MUSCLE_BALANCE.md 2.2 documents why v1 counts every completed non-warmup
+   set regardless of RPE: RPE is optional in the logger, so a set without one would
+   have to be discarded or guessed, and the rating is therefore an upper bound on
+   hard-set volume. Once enough sets carry an RPE, weight a set by proximity to
+   failure in src/domain/muscleBalance.ts (collectVolume) and re-derive the bands -
+   and update 2.2, the volume bands and the acceptance fixture together.
+
+9. E2E / screen tests. There is no test renderer at all today.
+   Files: a new dev dependency (@testing-library/react-native), jest.config.js
+   collectCoverageFrom, and a first suite journaling the workout flow
+   (app/workout.tsx -> app/session/[id].tsx). This is the one situation where
+   adding a dependency is justified; write it as a deliberate, documented change
+   in docs/TESTING.md section 5 as well.
+
+10. iPad support and a regular-width layout.
+    Files: app.config.ts (ios.supportsTablet: true), a breakpoint helper in
+    src/theme/tokens.ts or src/lib/, and every screen's layout in app/(tabs)/*.
+    Also revisit app/(tabs)/_layout.tsx, the 2x2 KPI grid in app/(tabs)/stats.tsx
+    and the balance screen's 16-row table. Do not flip supportsTablet until the
+    layouts are actually checked - an untested iPad layout is worse than an honest
+    "phone only".
+
+Before you call any of these done: run the verification commands below, and update
+src/features/export/projectMeta.ts (features, knownLimitations, roadmap,
+changelog) so the in-app developer export stays truthful. That file is the app's
+own promise about itself; an out-of-date PROJECT_META is a bug.
+
+================================================================================
+13. VERIFICATION COMMANDS
+================================================================================
+
+Run all four from the repository root. All four currently pass.
+
+  npx tsc --noEmit
+    Expected: exit 0, no output (beyond npm warnings about unknown user config in
+    some shells). Strict mode across app/, src/, the tests and the generated route
+    types in .expo/types/router.d.ts.
+
+  npx jest --ci
+    Expected:
+      Test Suites: 27 passed, 27 total
+      Tests:       1007 passed, 1007 total
+      Snapshots:   0 total
+    Runtime is roughly 7 seconds without coverage, ~12 seconds with it. The
+    numbers may only ever grow - a suite that stops being collected is a bug, not
+    a tidy-up.
+
+  npx eslint src app
+    (or: npm run lint, which runs expo lint over the project)
+    Expected: exit 0, no findings. The flat config extends
+    eslint-config-expo/flat and ignores dist/*, dist-verify/*, coverage/*,
+    node_modules/* and .expo/*.
+
+  npx expo-doctor
+    (or: npm run doctor)
+    Expected: "20/20 checks passed. No issues detected!" The empty
+    extra.eas.projectId is NOT an error - only eas build needs it.
+
+Useful extra check when you touch dependencies or native config:
+
+  npx expo install --check
+    Lists anything outside the SDK 58 compatibility table. Fix with
+    npx expo install --fix, never with npm install <pkg>@latest.
+
+  npx expo export --platform ios
+    Proves the iOS JS bundle compiles. Needs no Apple account and runs on Windows.
+
+Do not declare a change done until tsc, jest and eslint all pass.
+
+================================================================================
+14. QUICK ORIENTATION FOR THE FIRST TEN MINUTES
+================================================================================
+
+Read, in this order:
+  1. src/domain/types.ts        - the whole data model, 243 lines (note the four
+                                  OPTIONAL fields: heightCm, bodyFatPercent,
+                                  referenceSex, lengthUnit, and the three
+                                  measurement types).
+  2. src/domain/calc.ts         - every number on every training screen originates
+                                  here.
+  3. src/domain/bodyComposition.ts - BMI / lean mass / FFMI and their bands. Pure,
+                                  short, and the best example in the repo of the
+                                  "return undefined instead of NaN" style.
+  4. src/domain/muscles.ts, exerciseMuscles.ts, muscleStatus.ts - the anatomy
+                                  taxonomy, the derived targeting and the scoring
+                                  model. Read all three together; read the header
+                                  comments, they explain the two surprising
+                                  decisions (derived targeting, 1-based intensity).
+  5. src/domain/strengthStandards.ts, girth.ts, muscleBalance.ts, trend.ts - the
+                                  four balance signals. Read strengthStandards first
+                                  (the tables), then muscleBalance (the aggregator:
+                                  flags, order, status precedence).
+  6. docs/MUSCLE_BALANCE.md     - the normative definition, and section 11 on what
+                                  the implementation resolved.
+  7. src/data/storage.ts        - the one module that touches AsyncStorage, plus
+                                  the versioned key list.
+  8. src/features/index.ts      - the public surface you are allowed to import.
+  9. src/features/internal/store.ts and dataVersion.ts  - about 100 lines total
+                                  that explain how the whole app stays reactive.
+ 10. src/features/workout/activeWorkoutStore.ts - the implicit-session model
+                                  (ensureStarted, hasContent, discardIfEmpty). Read
+                                  the header comment before changing any action.
+ 11. src/features/body/useMuscleStatus.ts and src/features/balance/
+     useMuscleBalance.ts      - the two cache keys, the frozen snapshots and the
+                                  non-React test surfaces. Note that
+                                  useMuscleBalance caches its RAW LISTS on the data
+                                  version alone and its REPORTS on version +
+                                  settings + clock, so a settings change costs no
+                                  storage read.
+ 12. app/(tabs)/index.tsx       - the reference screen to imitate.
+ 13. app/muscle-balance.tsx     - the reference for a section-heavy analysis screen.
+ 14. src/components/body/BodyMap.tsx - the one place the SVG library is touched,
+                                  and the list of its gotchas in code.
+ 15. src/theme/tokens.ts        - the only place colours and static values live.
+ 16. src/features/export/projectMeta.ts - the app's own account of itself,
+                                  including what it knows is missing.
+
+Then run: npx tsc --noEmit && npx jest --ci && npx eslint src app
+You are now oriented. Do not add a dependency without reading section 3.
+
+================================================================================
+END OF BRIEF - IronLog 1.3.0
+================================================================================

@@ -1,0 +1,330 @@
+name: iOS Build
+
+# Three paths:
+#   1. ios-build    — validates the repo on a macOS runner and, when an
+#                     EXPO_TOKEN secret is configured, hands the build to EAS.
+#   2. bundle-check — proves the iOS JS bundle compiles without any signing
+#                     material at all (no Apple account needed).
+#   3. unsigned-ipa — compiles a real, *unsigned* .ipa on the runner so it can
+#                     be signed locally with a free Apple ID (Sideloadly /
+#                     AltStore). No account, certificate or profile needed.
+#
+# The workflow never hardcodes a secret: if EXPO_TOKEN is missing, the EAS step
+# is skipped and everything else still runs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'EAS build profile'
+        type: choice
+        required: true
+        default: preview
+        options:
+          - development
+          - preview
+          - production
+      submit:
+        description: 'Submit to the App Store after the build (production profile only)'
+        type: boolean
+        required: false
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+# A second run on the same ref cancels the previous one instead of queueing
+# two identical cloud builds.
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ios-build:
+    name: Validate and build (iOS)
+    runs-on: macos-14
+    timeout-minutes: 60
+
+    env:
+      # `inputs.*` is empty on tag pushes, so fall back to a sane default.
+      BUILD_PROFILE: ${{ inputs.profile || 'preview' }}
+      # Boolean inputs are strings; compare explicitly.
+      WANT_SUBMIT: ${{ inputs.submit || 'false' }}
+      CI: '1'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npx jest --ci
+
+      - name: Expo Doctor
+        run: npx expo-doctor
+
+      # `secrets.*` cannot be used in a step-level `if:` expression, so the
+      # presence of the token is resolved into a step output first and every
+      # dependent step branches on that output instead.
+      - name: Resolve EAS credentials
+        id: eas
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -n "${EXPO_TOKEN}" ]; then
+            echo "token_available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "token_available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=EAS build skipped::EXPO_TOKEN secret is not configured. Validation succeeded; the cloud build step was skipped."
+          fi
+
+          if [ "${WANT_SUBMIT}" = "true" ] && [ "${BUILD_PROFILE}" = "production" ]; then
+            echo "submit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "submit=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build on EAS (iOS)
+        if: steps.eas.outputs.token_available == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx eas-cli@latest build \
+            --platform ios \
+            --profile "${BUILD_PROFILE}" \
+            --non-interactive \
+            --no-wait
+
+      - name: Submit latest build to the App Store
+        if: steps.eas.outputs.token_available == 'true' && steps.eas.outputs.submit == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx eas-cli@latest submit \
+            --platform ios \
+            --profile production \
+            --latest \
+            --non-interactive
+
+      - name: Build summary
+        if: always()
+        run: |
+          {
+            echo "### iOS build"
+            echo ""
+            echo "| Item | Value |"
+            echo "| --- | --- |"
+            echo "| Profile | \`${BUILD_PROFILE}\` |"
+            echo "| EAS build started | \`${{ steps.eas.outputs.token_available }}\` |"
+            echo "| Submit requested | \`${WANT_SUBMIT}\` |"
+            echo "| Runner | \`macos-14\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  bundle-check:
+    name: Bundle check (iOS, unsigned)
+    runs-on: macos-14
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # `expo export` runs Metro for the iOS platform and writes a static
+      # bundle. It needs no Apple account, no provisioning profile and no
+      # signing certificate, so it always proves the JS side is buildable.
+      - name: Export iOS bundle
+        run: npx expo export --platform ios --output-dir dist-check
+
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-bundle-check
+          path: dist-check
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Unsigned .ipa — the free path.
+  #
+  #   * No Apple account is involved anywhere in this job. No certificate, no
+  #     provisioning profile, no EAS credentials, no secrets. Signing is
+  #     explicitly switched off at the xcodebuild level so the compiler cannot
+  #     stop on a missing identity.
+  #   * The artifact will NOT install as-is. iOS refuses to run an unsigned
+  #     binary; sideloading tools re-sign the bundle locally with your own
+  #     Apple ID before installing it.
+  #   * Signing happens on your own machine with Sideloadly or AltStore. See
+  #     `.github/workflows/README.md` for the walkthrough.
+  #   * A free Apple ID issues a 7-day provisioning profile, so the app must be
+  #     re-signed every 7 days, and only 3 sideloaded apps can be active at once.
+  # ---------------------------------------------------------------------------
+  unsigned-ipa:
+    name: Unsigned IPA (iOS, no account)
+    runs-on: macos-14
+    timeout-minutes: 60
+
+    env:
+      # Keeps Expo non-interactive: prebuild refuses to prompt under CI and
+      # fails loudly instead of hanging on a TTY that does not exist.
+      CI: '1'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # `--no-install` is deliberate: without it `prebuild` would also run
+      # `pod install`, which merges config generation and native dependency
+      # resolution into one wall of output. Keeping them in separate steps means
+      # a CocoaPods failure is attributable on sight.
+      #
+      # `--clean` recreates `ios/` from scratch, so the result depends only on
+      # `app.config.ts` and the installed packages — never on stale native files.
+      - name: Generate native iOS project (expo prebuild)
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      # Its own named step on purpose: this is the slowest and most fragile part
+      # of the run (Ruby toolchain, network, pod repo update).
+      - name: Install CocoaPods dependencies
+        run: npx pod-install
+
+      # The workspace and scheme names are derived by prebuild, not hardcoded
+      # here: the workspace is `<projectName>.xcworkspace` and the project name
+      # comes from `name` in app.config.ts. Discovering them keeps this job
+      # working across a rename instead of dying on a stale string.
+      - name: Discover workspace and scheme
+        id: xcode
+        run: |
+          set -euo pipefail
+
+          WORKSPACE=$(ls -d ios/*.xcworkspace 2>/dev/null | head -n1 || true)
+          if [ -z "${WORKSPACE}" ]; then
+            echo "::error title=No Xcode workspace::prebuild produced no ios/*.xcworkspace — pod install most likely did not run."
+            exit 1
+          fi
+
+          SCHEME=$(xcodebuild -workspace "${WORKSPACE}" -list -json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log(j.project.schemes[0])})")
+          if [ -z "${SCHEME}" ]; then
+            echo "::error title=No Xcode scheme::${WORKSPACE} exposes no build schemes."
+            exit 1
+          fi
+
+          echo "workspace=${WORKSPACE}" >> "$GITHUB_OUTPUT"
+          echo "scheme=${SCHEME}" >> "$GITHUB_OUTPUT"
+          echo "Workspace: ${WORKSPACE}"
+          echo "Scheme:    ${SCHEME}"
+
+      # All three CODE_SIGN_* overrides are needed: disabling signing at the
+      # project level alone still leaves Xcode hunting for an identity on a
+      # runner that has no keychain entries. `tee` keeps the full log available
+      # on failure; `pipefail` makes sure a failing xcodebuild still fails the
+      # step despite the pipe. The output is piped through nothing else — no log
+      # prettifier is installed on the runner, so plain xcodebuild output it is.
+      - name: Archive (unsigned)
+        env:
+          WORKSPACE: ${{ steps.xcode.outputs.workspace }}
+          SCHEME: ${{ steps.xcode.outputs.scheme }}
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace "${WORKSPACE}" \
+            -scheme "${SCHEME}" \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "${RUNNER_TEMP}/IronLog.xcarchive" \
+            archive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_ENTITLEMENTS="" \
+            2>&1 | tee "${RUNNER_TEMP}/xcodebuild-archive.log"
+
+      # An .ipa is nothing more than a zip whose root holds `Payload/<App>.app`.
+      # `zip -r` (not `ditto`) because the format only cares about that exact
+      # directory layout: ditto's `--keepParent`/rsrc handling is tuned for
+      # bundle copying, while `zip -ry` preserves symlinks and resource forks
+      # and produces the wrapper the sideloaders expect.
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+
+          ARCHIVE="${RUNNER_TEMP}/IronLog.xcarchive"
+          if [ ! -d "${ARCHIVE}" ]; then
+            echo "::error title=Archive missing::${ARCHIVE} was not produced — see the archive step log above."
+            exit 1
+          fi
+
+          APP=$(ls -d "${ARCHIVE}"/Products/Applications/*.app 2>/dev/null | head -n1 || true)
+          if [ -z "${APP}" ]; then
+            echo "::error title=No .app bundle::${ARCHIVE}/Products/Applications contains no .app. The archive step did not link an app target."
+            exit 1
+          fi
+          echo "App bundle: ${APP}"
+
+          STAGE="${RUNNER_TEMP}/ipa"
+          rm -rf "${STAGE}"
+          mkdir -p "${STAGE}/Payload"
+          cp -R "${APP}" "${STAGE}/Payload/"
+
+          cd "${STAGE}"
+          zip -qry IronLog.ipa Payload
+
+          cp IronLog.ipa "${GITHUB_WORKSPACE}/IronLog.ipa"
+          ls -lh "${GITHUB_WORKSPACE}/IronLog.ipa"
+          echo "IPA size: $(du -h IronLog.ipa | cut -f1)"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: IronLog-unsigned-ipa
+          path: IronLog.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Operator notice
+        if: always()
+        run: |
+          echo "::notice title=This IPA is unsigned::IronLog.ipa will NOT install as-is. Sign it with Sideloadly (sideloadly.io) or AltStore (altstore.io) using a free Apple ID before installing. Free-account limits: 7-day expiry, 3 apps at once."
+          {
+            echo "### Unsigned iOS IPA"
+            echo ""
+            echo "| Item | Value |"
+            echo "| --- | --- |"
+            echo "| Artifact | \`IronLog-unsigned-ipa\` |"
+            echo "| Signed | no — sign locally before installing |"
+            echo "| Retention | 14 days |"
+            echo "| Runner | \`macos-14\` |"
+            echo ""
+            echo "Artifacts expire with the run. Download it, then re-sign with Sideloadly or AltStore."
+          } >> "$GITHUB_STEP_SUMMARY"
