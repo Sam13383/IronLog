@@ -50,3 +50,8 @@ yarn-error.log*
 
 expo-env.d.ts
 # @end expo-cli
+
+# Agent tooling and one-off probe scripts (kept on disk, never versioned)
+.claude/
+.commandcode/
+bodyprobe-*
