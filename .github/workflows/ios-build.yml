@@ -1,11 +1,11 @@
-name: iOS Build
+﻿name: iOS Build
 
 # Three paths:
-#   1. ios-build    — validates the repo on a macOS runner and, when an
+#   1. ios-build    â€” validates the repo on a macOS runner and, when an
 #                     EXPO_TOKEN secret is configured, hands the build to EAS.
-#   2. bundle-check — proves the iOS JS bundle compiles without any signing
+#   2. bundle-check â€” proves the iOS JS bundle compiles without any signing
 #                     material at all (no Apple account needed).
-#   3. unsigned-ipa — compiles a real, *unsigned* .ipa on the runner so it can
+#   3. unsigned-ipa â€” compiles a real, *unsigned* .ipa on the runner so it can
 #                     be signed locally with a free Apple ID (Sideloadly /
 #                     AltStore). No account, certificate or profile needed.
 #
@@ -45,7 +45,7 @@ permissions:
 jobs:
   ios-build:
     name: Validate and build (iOS)
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
 
     env:
@@ -136,7 +136,7 @@ jobs:
 
   bundle-check:
     name: Bundle check (iOS, unsigned)
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
 
     steps:
@@ -167,7 +167,7 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Unsigned .ipa — the free path.
+  # Unsigned .ipa â€” the free path.
   #
   #   * No Apple account is involved anywhere in this job. No certificate, no
   #     provisioning profile, no EAS credentials, no secrets. Signing is
@@ -183,7 +183,7 @@ jobs:
   # ---------------------------------------------------------------------------
   unsigned-ipa:
     name: Unsigned IPA (iOS, no account)
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
 
     env:
@@ -210,7 +210,7 @@ jobs:
       # a CocoaPods failure is attributable on sight.
       #
       # `--clean` recreates `ios/` from scratch, so the result depends only on
-      # `app.config.ts` and the installed packages — never on stale native files.
+      # `app.config.ts` and the installed packages â€” never on stale native files.
       - name: Generate native iOS project (expo prebuild)
         run: npx expo prebuild --platform ios --clean --no-install
 
@@ -230,7 +230,7 @@ jobs:
 
           WORKSPACE=$(ls -d ios/*.xcworkspace 2>/dev/null | head -n1 || true)
           if [ -z "${WORKSPACE}" ]; then
-            echo "::error title=No Xcode workspace::prebuild produced no ios/*.xcworkspace — pod install most likely did not run."
+            echo "::error title=No Xcode workspace::prebuild produced no ios/*.xcworkspace â€” pod install most likely did not run."
             exit 1
           fi
 
@@ -249,7 +249,7 @@ jobs:
       # project level alone still leaves Xcode hunting for an identity on a
       # runner that has no keychain entries. `tee` keeps the full log available
       # on failure; `pipefail` makes sure a failing xcodebuild still fails the
-      # step despite the pipe. The output is piped through nothing else — no log
+      # step despite the pipe. The output is piped through nothing else â€” no log
       # prettifier is installed on the runner, so plain xcodebuild output it is.
       - name: Archive (unsigned)
         env:
@@ -281,7 +281,7 @@ jobs:
 
           ARCHIVE="${RUNNER_TEMP}/IronLog.xcarchive"
           if [ ! -d "${ARCHIVE}" ]; then
-            echo "::error title=Archive missing::${ARCHIVE} was not produced — see the archive step log above."
+            echo "::error title=Archive missing::${ARCHIVE} was not produced â€” see the archive step log above."
             exit 1
           fi
 
@@ -322,7 +322,7 @@ jobs:
             echo "| Item | Value |"
             echo "| --- | --- |"
             echo "| Artifact | \`IronLog-unsigned-ipa\` |"
-            echo "| Signed | no — sign locally before installing |"
+            echo "| Signed | no â€” sign locally before installing |"
             echo "| Retention | 14 days |"
             echo "| Runner | \`macos-14\` |"
             echo ""
