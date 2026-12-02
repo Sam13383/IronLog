@@ -234,7 +234,15 @@ jobs:
             exit 1
           fi
 
-          SCHEME=$(xcodebuild -workspace "${WORKSPACE}" -list -json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const o=j.workspace||j.project||{};const sc=o.schemes||[];if(sc.length){console.log(sc[0])}})")
+          SCHEMES=$(xcodebuild -workspace "${WORKSPACE}" -list -json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const o=j.workspace||j.project||{};const sc=o.schemes||[];if(sc.length){console.log(sc.join('\n'))}})")
+          echo "Available schemes:"
+          printf '%s\n' "${SCHEMES}"
+          # A CocoaPods workspace lists every pod scheme too (boost, DoubleConversion,
+          # fmt, ...). Taking schemes[0] therefore archives a dependency and produces
+          # an archive with no .app. The app scheme is the one named after the
+          # workspace, so prefer it and only fall back to the first entry.
+          APP_SCHEME=$(basename "${WORKSPACE}" .xcworkspace)
+          SCHEME=$(printf '%s\n' "${SCHEMES}" | grep -Fx "${APP_SCHEME}" || printf '%s\n' "${SCHEMES}" | head -n1)
           if [ -z "${SCHEME}" ]; then
             echo "::error title=No Xcode scheme::${WORKSPACE} exposes no build schemes."
             exit 1
