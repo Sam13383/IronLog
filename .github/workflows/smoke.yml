@@ -1,0 +1,19 @@
+name: Runner smoke test
+
+# Diagnostic only: proves whether GitHub Actions can allocate a runner for this
+# account at all. If this passes but the macOS job is cancelled, the problem is
+# macOS runner availability/billing, not the workflow definition.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Echo
+        run: |
+          echo "runner is up"
+          uname -a
+          node --version
