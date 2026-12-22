@@ -30,7 +30,9 @@ export interface ThemeColors {
   danger: string;
   dangerMuted: string;
   warning: string;
+  warningMuted: string;
   success: string;
+  successMuted: string;
   info: string;
   overlay: string;
 }
@@ -155,7 +157,9 @@ const darkColors: ThemeColors = {
   danger: '#FF453A',
   dangerMuted: 'rgba(255,69,58,0.14)',
   warning: '#FF9F0A',
+  warningMuted: 'rgba(255,159,10,0.14)',
   success: '#32D74B',
+  successMuted: 'rgba(50,215,75,0.14)',
   info: '#0A84FF',
   overlay: 'rgba(0,0,0,0.6)',
 };
@@ -192,7 +196,9 @@ const lightColors: ThemeColors = {
   danger: '#D70015',
   dangerMuted: 'rgba(215,0,21,0.12)',
   warning: '#B26A00',
+  warningMuted: 'rgba(178,106,0,0.12)',
   success: '#1D8A34',
+  successMuted: 'rgba(29,138,52,0.12)',
   info: '#0066CC',
   overlay: 'rgba(10,10,15,0.35)',
 };

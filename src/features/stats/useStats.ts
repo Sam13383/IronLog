@@ -68,6 +68,7 @@ function sessionsInRange(
   rangeDays: number,
   now: Date,
 ): WorkoutSession[] {
+  if (!Number.isFinite(rangeDays) || rangeDays <= 0) return sessions;
   const cutoffIso = toISODate(addDays(startOfDay(now), -(Math.trunc(rangeDays) - 1)));
   return sessions.filter((session) => toISODate(parseISODate(session.date)) >= cutoffIso);
 }

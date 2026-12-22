@@ -98,7 +98,9 @@ const COLOR_ROLES: (keyof ThemeColors)[] = [
   'danger',
   'dangerMuted',
   'warning',
+  'warningMuted',
   'success',
+  'successMuted',
   'info',
   'overlay',
 ];

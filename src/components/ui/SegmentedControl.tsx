@@ -111,6 +111,7 @@ function SegmentedControlComponent({
     });
   }, [layouts, selectedIndex, reduceMotion]);
 
+  const fillWidth = options.length > 0 && options.length <= 4;
   const ready = layouts.length === options.length && layouts.length > 0;
 
   const translateX = ready
@@ -144,7 +145,7 @@ function SegmentedControlComponent({
         showsHorizontalScrollIndicator={false}
         bounces={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, fillWidth && styles.scrollContentFill]}
       >
         {ready ? (
           <Animated.View
@@ -172,6 +173,7 @@ function SegmentedControlComponent({
               onLayout={(event) => handleSegmentLayout(index, event)}
               style={({ pressed }) => [
                 styles.segment,
+                fillWidth && styles.segmentFill,
                 pressed && !selected && styles.pressed,
               ]}
             >
@@ -212,6 +214,9 @@ const styles = StyleSheet.create({
     position: 'relative',
     alignItems: 'stretch',
   },
+  scrollContentFill: {
+    flexGrow: 1,
+  },
   segment: {
     // The pressable *is* the segment, so it must itself reach 44pt. The previous
     // value subtracted the track's padding and border, which produced a 38pt
@@ -219,8 +224,12 @@ const styles = StyleSheet.create({
     minHeight: minTouchTarget,
     minWidth: minTouchTarget,
     justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: SEGMENT_PADDING_H,
     zIndex: 1,
+  },
+  segmentFill: {
+    flex: 1,
   },
   label: {
     fontSize: fontSizes.footnote,

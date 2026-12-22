@@ -137,7 +137,7 @@ function BarChartComponent({
               y2="1"
             >
               <Stop offset="0" stopColor={colors.accent} stopOpacity={1} />
-              <Stop offset="1" stopColor={colors.accent} stopOpacity={0.5} />
+              <Stop offset="1" stopColor={colors.accent} stopOpacity={0.62} />
             </LinearGradient>
           </Defs>
 
@@ -157,7 +157,7 @@ function BarChartComponent({
               y={bar.y}
               width={barWidth}
               height={bar.height}
-              rx={barWidth / 2.4}
+              rx={Math.min(7, barWidth / 3)}
               fill={bar.datum.color ?? `url(#${gradientId})`}
               opacity={allZero ? 0.45 : 1}
             />

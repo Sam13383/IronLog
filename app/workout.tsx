@@ -34,7 +34,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CheckIcon, PlusIcon, TrashIcon, XIcon } from '@/components/icons';
+import { CheckIcon, PlusIcon, ScaleIcon, TrashIcon, XIcon } from '@/components/icons';
+import { PlateCalculatorSheet } from '@/components/workout/PlateCalculatorSheet';
 import {
   Button,
   Card,
@@ -1049,6 +1050,7 @@ export default function WorkoutScreen() {
 
   // ---- Sheets -------------------------------------------------------------
   const [finishSheetVisible, setFinishSheetVisible] = useState(false);
+  const [plateSheetVisible, setPlateSheetVisible] = useState(false);
   const [removeTargetId, setRemoveTargetId] = useState<string | null>(null);
   const [removeTargetName, setRemoveTargetName] = useState('');
   const [finishing, setFinishing] = useState(false);
@@ -1137,6 +1139,17 @@ export default function WorkoutScreen() {
     () => (exercises === undefined ? 0 : draftVolumeKg(exercises)),
     [exercises],
   );
+
+  const heaviestWeightDisplay = useMemo(() => {
+    if (exercises === undefined) return undefined;
+    let maxKg = 0;
+    for (const block of exercises) {
+      for (const s of block.sets) {
+        if (s.weightKg > maxKg) maxKg = s.weightKg;
+      }
+    }
+    return maxKg > 0 ? displayWeightFromKg(maxKg, unit, 1) : undefined;
+  }, [exercises, unit]);
 
   const totalSetCount = useMemo(
     () =>
@@ -1386,17 +1399,38 @@ export default function WorkoutScreen() {
             'No sets completed yet'
           ) : (
             <>
-              <Text style={{ color: colors.textSecondary }}>
-                {trainedMuscleLabels.slice(0, HEADER_MUSCLES_MAX).join(', ')}
+              <Text style={{ color: colors.accent, fontWeight: fontWeights.semibold }}>
+                {doneSetCount} {doneSetCount === 1 ? 'set' : 'sets'}
               </Text>
-              {trainedMuscleLabels.length > HEADER_MUSCLES_MAX ? (
-                <Text style={{ color: colors.textMuted }}>
-                  {` +${trainedMuscleLabels.length - HEADER_MUSCLES_MAX}`}
+              {totalVolumeKg > 0 ? (
+                <Text style={{ color: colors.textSecondary }}>
+                  {` · ${formatWeightWithUnit(totalVolumeKg, unit, 0)}`}
                 </Text>
               ) : null}
+              <Text style={{ color: colors.textMuted }}>
+                {` · ${trainedMuscleLabels.slice(0, HEADER_MUSCLES_MAX).join(', ')}`}
+              </Text>
             </>
           )}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open plate calculator"
+          onPress={() => setPlateSheetVisible(true)}
+          style={({ pressed }) => [
+            styles.plateButton,
+            {
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.border,
+            },
+            pressed && styles.pressed,
+          ]}
+        >
+          <ScaleIcon size={14} color={colors.accent} />
+          <Text style={[styles.plateButtonText, { color: colors.textSecondary }]}>
+            Plates
+          </Text>
+        </Pressable>
       </View>
 
       {/* 2. Body ------------------------------------------------------------ */}
@@ -1457,15 +1491,17 @@ export default function WorkoutScreen() {
         )}
 
         {/* 3. Add exercise ------------------------------------------------- */}
-        <Button
-          label="Add exercise"
-          onPress={handleOpenPicker}
-          variant="primary"
-          size="lg"
-          fullWidth
-          style={styles.addExerciseButton}
-          icon={<PlusIcon size={18} color={colors.onAccent} />}
-        />
+        {workout.exercises.length > 0 ? (
+          <Button
+            label="Add exercise"
+            onPress={handleOpenPicker}
+            variant="primary"
+            size="lg"
+            fullWidth
+            style={styles.addExerciseButton}
+            icon={<PlusIcon size={18} color={colors.onAccent} />}
+          />
+        ) : null}
 
         {/* 4. Session notes ------------------------------------------------ */}
         <Card style={styles.notesCard}>
@@ -1569,6 +1605,13 @@ export default function WorkoutScreen() {
           </View>
         ) : null}
       </View>
+
+      <PlateCalculatorSheet
+        visible={plateSheetVisible}
+        onClose={() => setPlateSheetVisible(false)}
+        unit={unit}
+        initialTargetWeight={heaviestWeightDisplay}
+      />
 
       {/* 6. Finish sheet ---------------------------------------------------- */}
       <Sheet
@@ -1752,11 +1795,28 @@ const styles = StyleSheet.create({
    */
   summaryLineRow: {
     paddingHorizontal: layout.screenPadding,
-    paddingBottom: spacing.xs,
-    minHeight: lineHeights.tight,
-    justifyContent: 'center',
+    paddingBottom: spacing.sm,
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  plateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  plateButtonText: {
+    fontSize: fontSizes.caption,
+    fontWeight: fontWeights.semibold,
   },
   summaryLine: {
+    flex: 1,
     fontSize: fontSizes.caption,
     fontWeight: fontWeights.medium,
   },

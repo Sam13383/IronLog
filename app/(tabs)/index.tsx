@@ -64,6 +64,7 @@ import {
   ArrowUpIcon,
   DumbbellIcon,
   PlusIcon,
+  PlayIcon,
   SettingsIcon,
   TimerIcon,
 } from '@/components/icons';
@@ -604,7 +605,7 @@ const BodyWeightSection = memo(function BodyWeightSection({
                 styles.trendChip,
                 {
                   backgroundColor:
-                    trendKg > 0 ? colors.success : colors.dangerMuted,
+                    trendKg > 0 ? colors.successMuted : colors.dangerMuted,
                 },
               ]}
             >
@@ -801,7 +802,7 @@ const BodyWeightInputSection = memo(function BodyWeightInputSection({
                 styles.trendChip,
                 {
                   backgroundColor:
-                    trendKg > 0 ? colors.success : colors.dangerMuted,
+                    trendKg > 0 ? colors.successMuted : colors.dangerMuted,
                 },
               ]}
             >
@@ -1095,21 +1096,40 @@ export default function HomeScreen() {
               {formatShortDate(now)}
             </Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Settings"
-            onPress={openSettings}
-            style={({ pressed }) => [
-              styles.headerAction,
-              {
-                backgroundColor: theme.colors.surfaceElevated,
-                borderColor: theme.colors.border,
-              },
-              pressed && styles.pressed,
-            ]}
-          >
-            <SettingsIcon size={20} color={theme.colors.textSecondary} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={hasContent ? 'Resume workout' : 'Start workout'}
+              onPress={openWorkout}
+              style={({ pressed }) => [
+                styles.headerStartPill,
+                {
+                  backgroundColor: theme.colors.accent,
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              <PlayIcon size={13} color={theme.colors.onAccent} />
+              <Text style={[styles.headerStartText, { color: theme.colors.onAccent }]}>
+                {hasContent ? 'Resume' : 'Start'}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Settings"
+              onPress={openSettings}
+              style={({ pressed }) => [
+                styles.headerAction,
+                {
+                  backgroundColor: theme.colors.surfaceElevated,
+                  borderColor: theme.colors.border,
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              <SettingsIcon size={20} color={theme.colors.textSecondary} />
+            </Pressable>
+          </View>
         </View>
       </FadeIn>
 
@@ -1239,9 +1259,28 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: layout.sectionGap,
+    marginBottom: spacing.xl,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  headerStartPill: {
+    minHeight: minTouchTarget,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
+  headerStartText: {
+    fontSize: fontSizes.footnote,
+    fontWeight: fontWeights.bold,
+    letterSpacing: 0.2,
   },
   headerTextColumn: {
     flex: 1,
@@ -1406,6 +1445,7 @@ const styles = StyleSheet.create({
   },
   weightInput: {
     flex: 1,
+    minWidth: 0,
     // 44pt tall so the row matches the Save button beside it and the field is
     // a full-size touch target on its own.
     minHeight: minTouchTarget,
