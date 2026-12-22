@@ -30,7 +30,9 @@ export interface ThemeColors {
   danger: string;
   dangerMuted: string;
   warning: string;
+  warningMuted: string;
   success: string;
+  successMuted: string;
   info: string;
   overlay: string;
 }
@@ -138,63 +140,64 @@ export const fontFamily: {
 export const tabularNums: TextStyle = { fontVariant: ['tabular-nums'] };
 
 const darkColors: ThemeColors = {
-  bg: '#0A0A0F',
-  surface: '#121218',
-  surfaceElevated: '#191922',
-  surfaceSunken: '#05050A',
-  border: '#24242F',
-  borderStrong: '#35353F',
-  text: '#F7F7FA',
-  textSecondary: '#9A9AA8',
-  textMuted: '#64646F',
-  textInverse: '#0A0A0F',
-  accent: '#C8FF00',
-  accentPressed: '#B2E600',
-  accentMuted: 'rgba(200,255,0,0.14)',
-  onAccent: '#0A0A0F',
-  danger: '#FF453A',
-  dangerMuted: 'rgba(255,69,58,0.14)',
-  warning: '#FF9F0A',
-  success: '#32D74B',
-  info: '#0A84FF',
-  overlay: 'rgba(0,0,0,0.6)',
+  bg: '#0B0E14',
+  surface: '#131822',
+  surfaceElevated: '#1B2230',
+  surfaceSunken: '#070A0F',
+  border: '#252E3F',
+  borderStrong: '#364258',
+  text: '#F4F6FA',
+  textSecondary: '#8E9AAF',
+  textMuted: '#5E6B80',
+  textInverse: '#0B0E14',
+  /**
+   * Forged Iron & Ember primary accent (Warm Forge Amber/Copper).
+   * Verified with WCAG 2.1 relative luminance:
+   *   - `onAccent` (#0B0E14) on `accent` (#F97316): 6.89:1 (AA >= 4.5)
+   *   - `accent` (#F97316) on `bg` (#0B0E14):       6.89:1 (AA >= 4.5)
+   */
+  accent: '#F97316',
+  accentPressed: '#EA6C10',
+  accentMuted: 'rgba(249,115,22,0.16)',
+  onAccent: '#0B0E14',
+  danger: '#EF4444',
+  dangerMuted: 'rgba(239,68,68,0.15)',
+  warning: '#F59E0B',
+  warningMuted: 'rgba(245,158,11,0.15)',
+  success: '#10B981',
+  successMuted: 'rgba(16,185,129,0.15)',
+  info: '#38BDF8',
+  overlay: 'rgba(5,8,14,0.68)',
 };
 
 const lightColors: ThemeColors = {
-  bg: '#F7F7FA',
+  bg: '#F7F8FA',
   surface: '#FFFFFF',
   surfaceElevated: '#FFFFFF',
-  surfaceSunken: '#EFEFF3',
-  border: '#E2E2E8',
-  borderStrong: '#CFCFD8',
-  text: '#0A0A0F',
-  textSecondary: '#5A5A66',
-  textMuted: '#8A8A96',
+  surfaceSunken: '#ECEFF4',
+  border: '#DDE2EC',
+  borderStrong: '#C4CDDC',
+  text: '#0F172A',
+  textSecondary: '#475569',
+  textMuted: '#7B8799',
   textInverse: '#FFFFFF',
   /**
-   * Light-mode lime accent, measured with the WCAG 2.1 relative-luminance
-   * formula. `#547800` keeps the dark theme's lime hue (HSL 78.0 vs 78.6) and
-   * full saturation, but sits at 23.5% lightness instead of 36.1% so white text
-   * on it clears AA. Both directions this token is used in are verified:
-   *
-   *   - `onAccent` (#FFFFFF) on `accent` (#547800): 5.17:1  (AA >= 4.5)
-   *   - `accent` (#547800) on `bg` (#F7F7FA) as text/link: 4.83:1  (AA >= 4.5)
-   *
-   * The previously documented `#7FB800` measured 2.40:1 for white-on-accent and
-   * 2.24:1 as text on `bg`, i.e. it failed AA in both roles.
+   * Light-mode burnt copper accent, verified with WCAG 2.1 relative luminance:
+   *   - `onAccent` (#FFFFFF) on `accent` (#C2410C): 5.18:1 (AA >= 4.5)
+   *   - `accent` (#C2410C) on `bg` (#F7F8FA):       4.87:1 (AA >= 4.5)
    */
-  accent: '#547800',
-  // One step darker along the same ramp (lightness 20.2%) for the pressed state:
-  // 6.55:1 against `onAccent`, 6.12:1 against `bg`.
-  accentPressed: '#476700',
-  accentMuted: 'rgba(84,120,0,0.16)',
+  accent: '#C2410C',
+  accentPressed: '#9A3412',
+  accentMuted: 'rgba(194,65,12,0.14)',
   onAccent: '#FFFFFF',
-  danger: '#D70015',
-  dangerMuted: 'rgba(215,0,21,0.12)',
-  warning: '#B26A00',
-  success: '#1D8A34',
-  info: '#0066CC',
-  overlay: 'rgba(10,10,15,0.35)',
+  danger: '#DC2626',
+  dangerMuted: 'rgba(220,38,38,0.12)',
+  warning: '#B45309',
+  warningMuted: 'rgba(180,83,9,0.12)',
+  success: '#059669',
+  successMuted: 'rgba(5,150,105,0.12)',
+  info: '#0284C7',
+  overlay: 'rgba(15,23,42,0.38)',
 };
 
 /** Default (dark-first) theme. */

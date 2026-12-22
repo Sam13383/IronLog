@@ -15,7 +15,7 @@
 
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { BarChart, LineChart } from '@/components/charts';
 import type { BarChartDatum, LineChartPoint } from '@/components/charts';
@@ -27,6 +27,7 @@ import {
   ListRow,
   Screen,
   SectionHeader,
+  SegmentedControl,
   StatTile,
 } from '@/components/ui';
 import { trainingFrequency } from '@/domain/calc';
@@ -71,7 +72,16 @@ import {
 } from '@/theme';
 
 /** Aggregation window in days; the header subtitle repeats it verbatim. */
-const RANGE_DAYS = 90;
+type StatsRangeKey = '30d' | '90d' | '365d' | 'all';
+
+const STATS_RANGES: { key: StatsRangeKey; label: string; subtitle: string; days: number }[] = [
+  { key: '30d', label: '30D', subtitle: 'Last 30 days', days: 30 },
+  { key: '90d', label: '90D', subtitle: 'Last 90 days', days: 90 },
+  { key: '365d', label: '1Y', subtitle: 'Last 12 months', days: 365 },
+  { key: 'all', label: 'All', subtitle: 'All time', days: 0 },
+];
+
+const RANGE_OPTIONS = STATS_RANGES.map((r) => ({ label: r.label, value: r.key }));
 /** Weeks covered by the local training-frequency chart. */
 const FREQUENCY_WEEKS = 8;
 /** How many personal records the list shows at most. */
@@ -234,6 +244,11 @@ export default function StatsScreen() {
   const { settings } = useSettings();
   const unit = settings.weightUnit;
 
+  const [rangeKey, setRangeKey] = useState<StatsRangeKey>('90d');
+  const activeRange = STATS_RANGES.find((r) => r.key === rangeKey) ?? STATS_RANGES[1];
+  const activeDays = activeRange.days;
+  const weightRangeDays: 30 | 90 | 0 = activeDays === 30 ? 30 : activeDays === 90 ? 90 : 0;
+
   const {
     volumeByMuscle,
     weeklyVolume,
@@ -243,7 +258,7 @@ export default function StatsScreen() {
     topPRs,
     exerciseNameById,
     loading: statsLoading,
-  } = useStats(RANGE_DAYS);
+  } = useStats(activeDays);
   const {
     sessions,
     loading: historyLoading,
@@ -255,7 +270,7 @@ export default function StatsScreen() {
     series: weightSeries,
     loading: weightLoading,
     reload: reloadWeight,
-  } = useBodyWeight(RANGE_DAYS);
+  } = useBodyWeight(weightRangeDays);
   // The report is cached by data version and by the settings that change its
   // output, so reading it here costs no extra storage round trip on a screen
   // that already reads three other models.
@@ -391,8 +406,15 @@ export default function StatsScreen() {
             Statistics
           </Text>
           <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-            Last 90 days
+            {activeRange.subtitle}
           </Text>
+          <View style={styles.rangePicker}>
+            <SegmentedControl
+              options={RANGE_OPTIONS}
+              value={rangeKey}
+              onChange={(val) => setRangeKey(val as StatsRangeKey)}
+            />
+          </View>
         </View>
       </FadeIn>
 
@@ -466,21 +488,75 @@ export default function StatsScreen() {
                 Reading your history…
               </Text>
             ) : balanceRows.length > 0 ? (
-              balanceRows.map((row) => {
-                const summary = balanceSummary(row);
-                return (
-                  <Text
-                    key={row.slug}
-                    accessible
-                    accessibilityRole="text"
-                    accessibilityLabel={summary.spoken}
-                    numberOfLines={2}
-                    style={[styles.balanceLine, { color: colors.textMuted }]}
-                  >
-                    {summary.line}
-                  </Text>
-                );
-              })
+              <View style={styles.balanceList}>
+                {balanceRows.map((row, rowIndex) => {
+                  const summary = balanceSummary(row);
+                  const actionFlag =
+                    row.flags.find((flag) => flag.severity === 'action') ?? row.flags[0];
+                  const isDanger = actionFlag?.severity === 'action';
+                  return (
+                    <Pressable
+                      key={row.slug}
+                      accessibilityRole="button"
+                      accessibilityLabel={summary.spoken}
+                      onPress={openMuscleBalance}
+                      style={({ pressed }) => [
+                        styles.balanceItemRow,
+                        rowIndex > 0 && {
+                          borderTopWidth: StyleSheet.hairlineWidth,
+                          borderTopColor: colors.border,
+                        },
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <View style={styles.balanceLeft}>
+                        <View
+                          style={[
+                            styles.balanceDot,
+                            { backgroundColor: isDanger ? colors.danger : colors.warning },
+                          ]}
+                        />
+                        <View style={styles.balanceTextCol}>
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.balanceMuscle, { color: colors.text }]}
+                          >
+                            {row.name}
+                          </Text>
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.balanceSets, { color: colors.textMuted }]}
+                          >
+                            {row.volume.avgWeeklySets.toFixed(1)} sets/wk
+                          </Text>
+                        </View>
+                      </View>
+                      {actionFlag ? (
+                        <View
+                          style={[
+                            styles.balancePill,
+                            {
+                              backgroundColor: isDanger
+                                ? colors.dangerMuted
+                                : colors.warningMuted,
+                            },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.balancePillText,
+                              { color: isDanger ? colors.danger : colors.warning },
+                            ]}
+                          >
+                            {actionFlagLabel(actionFlag.key) ?? 'Needs attention'}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
             ) : (
               <Text style={[styles.mutedNote, { color: colors.textMuted }]}>
                 Nothing needs attention right now.
@@ -597,7 +673,7 @@ export default function StatsScreen() {
                     Math.abs(trendKg ?? 0),
                     unit,
                     1,
-                  )} over the last ${RANGE_DAYS} days`}
+                  )} over the last ${weightRangeDays} days`}
                   style={[
                     styles.trendChip,
                     { backgroundColor: colors.surfaceElevated },
@@ -625,7 +701,7 @@ export default function StatsScreen() {
                 <LineChart
                   accessibilityLabel={`Body weight in ${unit}, ${
                     weightPoints.length
-                  } entries over the last ${RANGE_DAYS} days`}
+                  } entries over the last ${weightRangeDays} days`}
                   data={weightPoints}
                   height={140}
                   showArea
@@ -661,6 +737,57 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
     fontSize: fontSizes.footnote,
     fontWeight: fontWeights.regular,
+  },
+  rangePicker: {
+    marginTop: spacing.md,
+  },
+  balanceList: {
+    marginTop: spacing.xs,
+  },
+  balanceItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  balanceLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flex: 1,
+    minWidth: 0,
+  },
+  balanceDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  balanceTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  balanceMuscle: {
+    fontSize: fontSizes.subhead,
+    fontWeight: fontWeights.semibold,
+  },
+  balanceSets: {
+    fontSize: fontSizes.caption,
+    fontFamily: fontFamily.mono,
+    ...tabularNums,
+    marginTop: 1,
+  },
+  balancePill: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.xs,
+  },
+  balancePillText: {
+    fontSize: fontSizes.caption2,
+    fontWeight: fontWeights.semibold,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   kpiGrid: {
     flexDirection: 'row',

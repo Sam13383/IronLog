@@ -34,11 +34,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CheckIcon, PlusIcon, TrashIcon, XIcon } from '@/components/icons';
+import { CheckIcon, ChevronRightIcon, PlusIcon, RefreshIcon, ScaleIcon, TrashIcon, TrophyIcon, XIcon } from '@/components/icons';
+import { PlateCalculatorSheet } from '@/components/workout/PlateCalculatorSheet';
 import {
   Button,
   Card,
-  EmptyState,
   FadeIn,
   ProgressRing,
   SectionHeader,
@@ -46,10 +46,24 @@ import {
   Stepper,
 } from '@/components/ui';
 import { useReduceMotion } from '@/components/ui/useReduceMotion';
-import { sessionRepository } from '@/data/repositories';
+import { personalRecordRepository, sessionRepository } from '@/data/repositories';
+import {
+  computeHistoricalBestByExercise,
+  extractPreviousSetsByExercise,
+  isLivePersonalRecord,
+  type ExerciseHistoricalBest,
+  type LivePRKind,
+  type PreviousSetHint,
+} from '@/domain/workoutInsights';
+import {
+  WORKOUT_TEMPLATES,
+  buildRepeatLastWorkoutPlan,
+  resolveTemplatePlan,
+  type WorkoutTemplate,
+} from '@/domain/workoutTemplates';
 import { resolveMuscleTargets, type MuscleTarget } from '@/domain/exerciseMuscles';
 import { MUSCLES, type MuscleSlug } from '@/domain/muscles';
-import { MUSCLE_GROUPS, type MuscleGroup, type WorkoutSession } from '@/domain/types';
+import { MUSCLE_GROUPS, type MuscleGroup, type WorkoutSession , type PersonalRecord } from '@/domain/types';
 import {
   useActiveWorkout,
   useExercises,
@@ -317,6 +331,8 @@ interface SetRowProps {
   set: DraftSet;
   setNumber: number;
   unit: WeightUnit;
+  previousSet?: PreviousSetHint;
+  livePr?: LivePRKind | null;
   /** True when the two steppers fit side by side at the current width. */
   sideBySide: boolean;
   /**
@@ -345,6 +361,8 @@ const SetRow = memo(function SetRow({
   set,
   setNumber,
   unit,
+  previousSet,
+  livePr,
   sideBySide,
   onSetCompleted,
   updateSet,
@@ -546,6 +564,37 @@ const SetRow = memo(function SetRow({
         </Pressable>
       </View>
 
+      {(previousSet && !isWarmup) || livePr ? (
+        <View style={styles.setInsightRow}>
+          {previousSet && !isWarmup ? (
+            <Text
+              numberOfLines={1}
+              style={[styles.prevHint, { color: colors.textSecondary }]}
+            >
+              Prev: {formatWeightCompact(previousSet.weightKg, unit)} × {previousSet.reps}
+            </Text>
+          ) : (
+            <View />
+          )}
+          {livePr ? (
+            <View
+              accessible
+              accessibilityLabel={
+                livePr === 'weight'
+                  ? 'New weight personal record'
+                  : 'New estimated 1RM personal record'
+              }
+              style={[styles.livePrBadge, { backgroundColor: colors.accent }]}
+            >
+              <TrophyIcon size={11} color={colors.onAccent} />
+              <Text style={[styles.livePrText, { color: colors.onAccent }]}>
+                {livePr === 'weight' ? 'NEW PR' : '1RM PR'}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
       {/* The numeric values sit inside `Stepper`, which owns its own colours, so
           a done row dims them by opacity. Kept at 0.85 so the numbers stay
           comfortably readable against the accent tint. */}
@@ -586,6 +635,8 @@ interface ExerciseCardProps {
   name: string;
   groupLabel?: string;
   lastTime?: string;
+  previousSets?: PreviousSetHint[];
+  historicalBest?: ExerciseHistoricalBest;
   unit: WeightUnit;
   /**
    * Precomputed muscle targeting for this exercise, resolved once for the whole
@@ -754,6 +805,8 @@ const ExerciseCard = memo(function ExerciseCard({
   name,
   groupLabel,
   lastTime,
+  previousSets,
+  historicalBest,
   unit,
   muscles,
   onRequestRemove,
@@ -869,20 +922,29 @@ const ExerciseCard = memo(function ExerciseCard({
         </Text>
       )}
 
-      {exercise.sets.map((set, index) => (
-        <SetRow
-          key={set.id}
-          exerciseId={exerciseId}
-          set={set}
-          setNumber={index + 1}
-          unit={unit}
-          sideBySide={sideBySide}
-          onSetCompleted={onSetCompleted}
-          updateSet={updateSet}
-          toggleSetDone={toggleSetDone}
-          removeSet={removeSet}
-        />
-      ))}
+      {(() => {
+        let workingIdx = 0;
+        return exercise.sets.map((set, index) => {
+          const prevHint = set.isWarmup ? undefined : previousSets?.[workingIdx++];
+          const livePr = isLivePersonalRecord(set, historicalBest);
+          return (
+            <SetRow
+              key={set.id}
+              exerciseId={exerciseId}
+              set={set}
+              setNumber={index + 1}
+              unit={unit}
+              previousSet={prevHint}
+              livePr={livePr}
+              sideBySide={sideBySide}
+              onSetCompleted={onSetCompleted}
+              updateSet={updateSet}
+              toggleSetDone={toggleSetDone}
+              removeSet={removeSet}
+            />
+          );
+        });
+      })()}
 
       <View style={styles.cardFooter}>
         <Button
@@ -938,6 +1000,7 @@ export default function WorkoutScreen() {
     duplicateSet,
     toggleSetDone,
     setTitle,
+    loadPlan,
     setNotes,
     finish,
   } = useActiveWorkout();
@@ -1049,6 +1112,7 @@ export default function WorkoutScreen() {
 
   // ---- Sheets -------------------------------------------------------------
   const [finishSheetVisible, setFinishSheetVisible] = useState(false);
+  const [plateSheetVisible, setPlateSheetVisible] = useState(false);
   const [removeTargetId, setRemoveTargetId] = useState<string | null>(null);
   const [removeTargetName, setRemoveTargetName] = useState('');
   const [finishing, setFinishing] = useState(false);
@@ -1085,6 +1149,62 @@ export default function WorkoutScreen() {
     workout === null ? '' : workout.exercises.map((exercise) => exercise.exerciseId).join(',');
 
   const [lastTimeByExercise, setLastTimeByExercise] = useState<Record<string, string>>({});
+  const [historySessions, setHistorySessions] = useState<WorkoutSession[]>([]);
+  const [historyPrs, setHistoryPrs] = useState<PersonalRecord[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([sessionRepository.list(), personalRecordRepository.list()])
+      .then(([loadedSessions, loadedPrs]) => {
+        if (cancelled) return;
+        setHistorySessions(loadedSessions);
+        setHistoryPrs(loadedPrs);
+      })
+      .catch(() => {
+        /* non-blocking history context */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const lastCompletedSession = useMemo(() => {
+    if (historySessions.length === 0) return undefined;
+    return [...historySessions].sort((a, b) =>
+      (b.finishedAt ?? b.date).localeCompare(a.finishedAt ?? a.date),
+    )[0];
+  }, [historySessions]);
+
+  const previousSetsByExercise = useMemo(() => {
+    const ids = exerciseIdsKey === '' ? [] : exerciseIdsKey.split(',');
+    return extractPreviousSetsByExercise(historySessions, ids);
+  }, [exerciseIdsKey, historySessions]);
+
+  const historicalBestByExercise = useMemo(() => {
+    const ids = exerciseIdsKey === '' ? [] : exerciseIdsKey.split(',');
+    return computeHistoricalBestByExercise(historySessions, historyPrs, ids);
+  }, [exerciseIdsKey, historySessions, historyPrs]);
+
+  const handleApplyTemplate = useCallback(
+    (template: WorkoutTemplate) => {
+      const plan = resolveTemplatePlan(template, exerciseLibrary, historySessions);
+      if (plan.exercises.length === 0) {
+        router.push('/exercise-picker');
+        return;
+      }
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      loadPlan(plan);
+    },
+    [exerciseLibrary, historySessions, loadPlan],
+  );
+
+  const handleRepeatLast = useCallback(() => {
+    if (!lastCompletedSession) return;
+    const plan = buildRepeatLastWorkoutPlan(lastCompletedSession, exerciseLibrary);
+    if (!plan) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    loadPlan(plan);
+  }, [exerciseLibrary, lastCompletedSession, loadPlan]);
 
   useEffect(() => {
     const ids = exerciseIdsKey === '' ? [] : exerciseIdsKey.split(',');
@@ -1137,6 +1257,17 @@ export default function WorkoutScreen() {
     () => (exercises === undefined ? 0 : draftVolumeKg(exercises)),
     [exercises],
   );
+
+  const heaviestWeightDisplay = useMemo(() => {
+    if (exercises === undefined) return undefined;
+    let maxKg = 0;
+    for (const block of exercises) {
+      for (const s of block.sets) {
+        if (s.weightKg > maxKg) maxKg = s.weightKg;
+      }
+    }
+    return maxKg > 0 ? displayWeightFromKg(maxKg, unit, 1) : undefined;
+  }, [exercises, unit]);
 
   const totalSetCount = useMemo(
     () =>
@@ -1386,17 +1517,38 @@ export default function WorkoutScreen() {
             'No sets completed yet'
           ) : (
             <>
-              <Text style={{ color: colors.textSecondary }}>
-                {trainedMuscleLabels.slice(0, HEADER_MUSCLES_MAX).join(', ')}
+              <Text style={{ color: colors.accent, fontWeight: fontWeights.semibold }}>
+                {doneSetCount} {doneSetCount === 1 ? 'set' : 'sets'}
               </Text>
-              {trainedMuscleLabels.length > HEADER_MUSCLES_MAX ? (
-                <Text style={{ color: colors.textMuted }}>
-                  {` +${trainedMuscleLabels.length - HEADER_MUSCLES_MAX}`}
+              {totalVolumeKg > 0 ? (
+                <Text style={{ color: colors.textSecondary }}>
+                  {` · ${formatWeightWithUnit(totalVolumeKg, unit, 0)}`}
                 </Text>
               ) : null}
+              <Text style={{ color: colors.textMuted }}>
+                {` · ${trainedMuscleLabels.slice(0, HEADER_MUSCLES_MAX).join(', ')}`}
+              </Text>
             </>
           )}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open plate calculator"
+          onPress={() => setPlateSheetVisible(true)}
+          style={({ pressed }) => [
+            styles.plateButton,
+            {
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.border,
+            },
+            pressed && styles.pressed,
+          ]}
+        >
+          <ScaleIcon size={14} color={colors.accent} />
+          <Text style={[styles.plateButtonText, { color: colors.textSecondary }]}>
+            Plates
+          </Text>
+        </Pressable>
       </View>
 
       {/* 2. Body ------------------------------------------------------------ */}
@@ -1414,18 +1566,90 @@ export default function WorkoutScreen() {
         showsVerticalScrollIndicator={false}
       >
         {workout.exercises.length === 0 ? (
-          // The in-session empty affordance. It replaces the old full-screen
-          // "No workout in progress / Start workout" gate: the user is already
-          // inside a live session, they are simply not forced to press anything.
-          <Card style={styles.emptyCard}>
-            <EmptyState
-              title="Nothing logged yet"
-              message="Add an exercise to start filling this session."
-              actionLabel="Add exercise"
-              onAction={handleOpenPicker}
-              glyph="+"
+          <View style={styles.quickStartStack}>
+            {lastCompletedSession ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Repeat last workout: ${lastCompletedSession.title ?? 'Workout'}`}
+                onPress={handleRepeatLast}
+                style={({ pressed }) => [pressed && styles.pressed]}
+              >
+                <Card
+                  style={[
+                    styles.repeatCard,
+                    { borderColor: colors.accent, backgroundColor: colors.surfaceElevated },
+                  ]}
+                >
+                  <View style={styles.repeatLeft}>
+                    <View style={[styles.repeatIconWrap, { backgroundColor: colors.accentMuted }]}>
+                      <RefreshIcon size={18} color={colors.accent} />
+                    </View>
+                    <View style={styles.repeatTextCol}>
+                      <Text style={[styles.repeatEyebrow, { color: colors.accent }]}>
+                        REPEAT LAST WORKOUT
+                      </Text>
+                      <Text numberOfLines={1} style={[styles.repeatTitle, { color: colors.text }]}>
+                        {lastCompletedSession.title ?? 'Workout'}
+                      </Text>
+                      <Text style={[styles.repeatSub, { color: colors.textSecondary }]}>
+                        {lastCompletedSession.sets.length} sets · pre-fills weights & reps
+                      </Text>
+                    </View>
+                  </View>
+                  <ChevronRightIcon size={18} color={colors.accent} />
+                </Card>
+              </Pressable>
+            ) : null}
+
+            <View style={styles.templatesHeader}>
+              <Text style={[styles.templatesEyebrow, { color: colors.textMuted }]}>
+                QUICK-START TEMPLATES
+              </Text>
+            </View>
+
+            <Card padded={false} style={styles.templatesCard}>
+              {WORKOUT_TEMPLATES.map((template, idx) => (
+                <Pressable
+                  key={template.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Start ${template.title} template`}
+                  onPress={() => handleApplyTemplate(template)}
+                  style={({ pressed }) => [
+                    styles.templateRow,
+                    idx > 0 && {
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: colors.border,
+                    },
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <View style={styles.templateInfo}>
+                    <Text style={[styles.templateTitle, { color: colors.text }]}>
+                      {template.title}
+                    </Text>
+                    <Text numberOfLines={1} style={[styles.templateSubtitle, { color: colors.textSecondary }]}>
+                      {template.subtitle}
+                    </Text>
+                  </View>
+                  <View style={styles.templateMeta}>
+                    <Text style={[styles.templateDuration, { color: colors.textMuted }]}>
+                      ~{template.estimatedMinutes}m
+                    </Text>
+                    <ChevronRightIcon size={16} color={colors.textMuted} />
+                  </View>
+                </Pressable>
+              ))}
+            </Card>
+
+            <Button
+              label="Start blank · Add exercise"
+              onPress={handleOpenPicker}
+              variant="primary"
+              size="lg"
+              fullWidth
+              icon={<PlusIcon size={18} color={colors.onAccent} />}
             />
-          </Card>
+          </View>
         ) : (
           // One `FadeIn` for the whole list: it runs once on mount. Wrapping
           // each row would replay the entrance animation on every stepper press.
@@ -1440,6 +1664,8 @@ export default function WorkoutScreen() {
                     name={detail?.name ?? 'Exercise'}
                     groupLabel={muscleGroupLabel(detail?.muscleGroup)}
                     lastTime={lastTimeByExercise[exercise.exerciseId]}
+                    previousSets={previousSetsByExercise[exercise.exerciseId]}
+                    historicalBest={historicalBestByExercise[exercise.exerciseId]}
                     unit={unit}
                     muscles={musclesByExerciseId.get(exercise.exerciseId)}
                     onRequestRemove={handleRequestRemoveExercise}
@@ -1457,15 +1683,17 @@ export default function WorkoutScreen() {
         )}
 
         {/* 3. Add exercise ------------------------------------------------- */}
-        <Button
-          label="Add exercise"
-          onPress={handleOpenPicker}
-          variant="primary"
-          size="lg"
-          fullWidth
-          style={styles.addExerciseButton}
-          icon={<PlusIcon size={18} color={colors.onAccent} />}
-        />
+        {workout.exercises.length > 0 ? (
+          <Button
+            label="Add exercise"
+            onPress={handleOpenPicker}
+            variant="primary"
+            size="lg"
+            fullWidth
+            style={styles.addExerciseButton}
+            icon={<PlusIcon size={18} color={colors.onAccent} />}
+          />
+        ) : null}
 
         {/* 4. Session notes ------------------------------------------------ */}
         <Card style={styles.notesCard}>
@@ -1569,6 +1797,13 @@ export default function WorkoutScreen() {
           </View>
         ) : null}
       </View>
+
+      <PlateCalculatorSheet
+        visible={plateSheetVisible}
+        onClose={() => setPlateSheetVisible(false)}
+        unit={unit}
+        initialTargetWeight={heaviestWeightDisplay}
+      />
 
       {/* 6. Finish sheet ---------------------------------------------------- */}
       <Sheet
@@ -1752,11 +1987,28 @@ const styles = StyleSheet.create({
    */
   summaryLineRow: {
     paddingHorizontal: layout.screenPadding,
-    paddingBottom: spacing.xs,
-    minHeight: lineHeights.tight,
-    justifyContent: 'center',
+    paddingBottom: spacing.sm,
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  plateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  plateButtonText: {
+    fontSize: fontSizes.caption,
+    fontWeight: fontWeights.semibold,
   },
   summaryLine: {
+    flex: 1,
     fontSize: fontSizes.caption,
     fontWeight: fontWeights.medium,
   },
@@ -1908,6 +2160,116 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.caption2,
     fontWeight: fontWeights.semibold,
     letterSpacing: 0.3,
+  },
+  setInsightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xs,
+  },
+  livePrBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
+  livePrText: {
+    fontSize: 10,
+    fontWeight: fontWeights.bold,
+    letterSpacing: 0.4,
+  },
+  prevHint: {
+    fontSize: fontSizes.caption2,
+    fontFamily: fontFamily.mono,
+    ...tabularNums,
+    marginRight: spacing.xs,
+  },
+  quickStartStack: {
+    gap: spacing.md,
+  },
+  repeatCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    borderWidth: 1,
+  },
+  repeatLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    flex: 1,
+    minWidth: 0,
+  },
+  repeatIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  repeatTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  repeatEyebrow: {
+    fontSize: 10,
+    fontWeight: fontWeights.bold,
+    letterSpacing: 0.8,
+  },
+  repeatTitle: {
+    fontSize: fontSizes.headline,
+    fontWeight: fontWeights.semibold,
+  },
+  repeatSub: {
+    fontSize: fontSizes.caption,
+  },
+  templatesHeader: {
+    marginTop: spacing.xs,
+    paddingHorizontal: spacing.xs,
+  },
+  templatesEyebrow: {
+    fontSize: fontSizes.caption2,
+    fontWeight: fontWeights.semibold,
+    letterSpacing: 0.9,
+  },
+  templatesCard: {
+    overflow: 'hidden',
+  },
+  templateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    minHeight: 58,
+    gap: spacing.md,
+  },
+  templateInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  templateTitle: {
+    fontSize: fontSizes.subhead,
+    fontWeight: fontWeights.semibold,
+  },
+  templateSubtitle: {
+    fontSize: fontSizes.caption,
+  },
+  templateMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  templateDuration: {
+    fontSize: fontSizes.caption,
+    fontFamily: fontFamily.mono,
+    ...tabularNums,
   },
   metaSpacer: {
     flex: 1,

@@ -73,7 +73,7 @@ function SheetComponent({
           />
         </View>
 
-        <View style={styles.header}>
+        <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
           <Text
             accessibilityRole="header"
             numberOfLines={1}
@@ -129,6 +129,9 @@ function SheetComponent({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    overflow: 'hidden',
   },
   handleContainer: {
     alignItems: 'center',
@@ -145,8 +148,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   title: {
     flex: 1,
@@ -169,6 +173,7 @@ const styles = StyleSheet.create({
   },
   body: {
     paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
   },
   pressed: {
     opacity: 0.6,

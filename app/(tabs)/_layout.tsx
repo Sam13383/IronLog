@@ -1,5 +1,6 @@
+import { BlurView } from 'expo-blur';
 import { Tabs } from 'expo-router';
-import { StyleSheet, type ColorValue } from 'react-native';
+import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -12,7 +13,7 @@ import {
 import { fontSizes, fontWeights, layout, useTheme } from '@/theme';
 
 /** Height reserved for the icon + label row above the safe-area inset. */
-const ICON_SIZE = 24;
+const ICON_SIZE = 22;
 
 /**
  * The tab bar hands `tabBarIcon` a `ColorValue`, which also allows `null` and
@@ -46,19 +47,42 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.colors.accent,
         tabBarInactiveTintColor: theme.colors.textMuted,
+        tabBarBackground: () =>
+          Platform.OS === 'ios' ? (
+            <BlurView
+              intensity={80}
+              tint={theme.mode === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
+              style={StyleSheet.absoluteFill}
+            />
+          ) : (
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  backgroundColor:
+                    theme.mode === 'dark'
+                      ? 'rgba(19, 24, 34, 0.92)'
+                      : 'rgba(255, 255, 255, 0.94)',
+                },
+              ]}
+            />
+          ),
         tabBarStyle: {
-          backgroundColor: theme.colors.surface,
+          backgroundColor: 'transparent',
           borderTopColor: theme.colors.border,
           borderTopWidth: StyleSheet.hairlineWidth,
+          elevation: 0,
           // `minHeight`, not `height`: 56pt is the design intent at the default
           // text size, but a hard height clips the label once Dynamic Type grows
           // it. A minimum keeps the look and lets the bar expand instead.
-          minHeight: layout.tabBarHeight + insets.bottom,
-          paddingBottom: insets.bottom,
+          minHeight: layout.tabBarHeight + insets.bottom + 4,
+          paddingBottom: Math.max(insets.bottom, 4),
+          paddingTop: 4,
         },
         tabBarLabelStyle: {
-          fontSize: fontSizes.caption2,
-          fontWeight: fontWeights.medium,
+          fontSize: 11,
+          fontWeight: fontWeights.semibold,
+          letterSpacing: 0.1,
         },
         sceneStyle: { backgroundColor: theme.colors.bg },
       }}

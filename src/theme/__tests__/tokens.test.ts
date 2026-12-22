@@ -98,7 +98,9 @@ const COLOR_ROLES: (keyof ThemeColors)[] = [
   'danger',
   'dangerMuted',
   'warning',
+  'warningMuted',
   'success',
+  'successMuted',
   'info',
   'overlay',
 ];
@@ -190,15 +192,15 @@ describe('documented dark palette', () => {
   it('uses the documented near-black background', () => {
     // Deliberately literal: changing the brand background must be a decision
     // that also updates this test, not an accidental edit.
-    expect(darkTheme.colors.bg).toBe('#0A0A0F');
+    expect(darkTheme.colors.bg).toBe('#0B0E14');
   });
 
   it('uses the documented lime accent', () => {
-    expect(darkTheme.colors.accent).toBe('#C8FF00');
+    expect(darkTheme.colors.accent).toBe('#F97316');
   });
 
   it('draws accent-filled text in the near-black, not in white', () => {
-    expect(darkTheme.colors.onAccent).toBe('#0A0A0F');
+    expect(darkTheme.colors.onAccent).toBe('#0B0E14');
   });
 });
 
@@ -206,15 +208,15 @@ describe('documented light palette', () => {
   it('uses a light accent dark enough to carry white text', () => {
     // Deliberately literal: this value is the fix for a measured 2.40:1
     // contrast failure, so relaxing it must be a conscious edit here too.
-    expect(lightTheme.colors.accent).toBe('#547800');
+    expect(lightTheme.colors.accent).toBe('#C2410C');
   });
 
   it('uses a darker pressed accent on the same hue ramp', () => {
-    expect(lightTheme.colors.accentPressed).toBe('#476700');
+    expect(lightTheme.colors.accentPressed).toBe('#9A3412');
   });
 
   it('keeps the accent wash aligned with the opaque accent', () => {
-    expect(lightTheme.colors.accentMuted).toBe('rgba(84,120,0,0.16)');
+    expect(lightTheme.colors.accentMuted).toBe('rgba(194,65,12,0.14)');
   });
 
   it('draws accent-filled text in white on the dark light-mode accent', () => {
@@ -235,7 +237,7 @@ describe('contrast', () => {
 
   it('is 21:1 between black and white and 1:1 against itself', () => {
     expect(contrastRatio('#000000', '#FFFFFF')).toBeCloseTo(21, 6);
-    expect(contrastRatio('#C8FF00', '#C8FF00')).toBeCloseTo(1, 10);
+    expect(contrastRatio('#F97316', '#F97316')).toBeCloseTo(1, 10);
   });
 
   it('keeps body text at AAA on the dark background', () => {

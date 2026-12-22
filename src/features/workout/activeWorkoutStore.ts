@@ -28,6 +28,7 @@
 import { AppState } from 'react-native';
 
 import { draftRepository, sessionRepository, personalRecordRepository } from '@/data/repositories';
+import type { WorkoutPlan } from '@/domain/workoutTemplates';
 import type {
   ActiveWorkout,
   DraftExercise,
@@ -88,6 +89,8 @@ export interface ActiveWorkoutStore {
   /** Pushes the running timer further out by `seconds`. No-op when idle. */
   extendRest(seconds: number): void;
   setTitle(title: string): void;
+  /** Populates the draft from a curated template or repeated session. */
+  loadPlan(plan: WorkoutPlan): void;
   setNotes(notes: string): void;
   setBodyWeight(kg: number | undefined): void;
   finish(): Promise<FinishWorkoutResult | null>;
@@ -595,6 +598,26 @@ const actions: Omit<ActiveWorkoutStore, 'workout' | 'hasContent'> = {
 
   setTitle(title) {
     mutate((workout) => ({ ...workout, title }));
+  },
+
+  loadPlan(plan) {
+    if (plan.exercises.length === 0) return;
+    ensureStarted({ title: plan.title });
+    const draftExercises: DraftExercise[] = plan.exercises.map((block) => ({
+      exerciseId: block.exerciseId,
+      sets: block.sets.map((s) => ({
+        id: createId(),
+        reps: s.reps,
+        weightKg: s.weightKg,
+        isWarmup: s.isWarmup,
+        isDone: false,
+      })),
+    }));
+    mutate((workout) => ({
+      ...workout,
+      title: plan.title,
+      exercises: draftExercises,
+    }));
   },
 
   setNotes(notes) {

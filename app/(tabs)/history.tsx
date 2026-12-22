@@ -16,7 +16,7 @@
  */
 
 import { router } from 'expo-router';
-import { Fragment, useCallback, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -29,6 +29,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   DumbbellIcon,
+  TrophyIcon,
 } from '@/components/icons';
 import {
   Card,
@@ -41,7 +42,9 @@ import {
 } from '@/components/ui';
 import { sessionVolume, sessionWorkingSetCount } from '@/domain/calc';
 import type { WorkoutSession } from '@/domain/types';
+import { personalRecordRepository } from '@/data/repositories';
 import { useHistory, useSettings } from '@/features';
+import { useDataVersion } from '@/features/internal/dataVersion';
 import {
   addMonths,
   formatDuration,
@@ -52,7 +55,7 @@ import {
   parseISODate,
   toISODate,
 } from '@/lib/dates';
-import { formatWeightWithUnit } from '@/lib/units';
+import { formatWeightWithUnit, type WeightUnit } from '@/lib/units';
 import {
   fontSizes,
   fontWeights,
@@ -113,6 +116,14 @@ function startTime(startedAtISO: string): string | undefined {
 }
 
 /** Plural-aware "n sets" fragment used in row subtitles. */
+function formatVolumeGrouped(volumeKg: number, unit: WeightUnit): string {
+  const raw = formatWeightWithUnit(volumeKg, unit, 0);
+  const parts = raw.split(' ');
+  const num = Number(parts[0]);
+  if (!Number.isFinite(num)) return raw;
+  return `${num.toLocaleString('en-US')} ${parts.slice(1).join(' ')}`;
+}
+
 function setsLabel(count: number): string {
   return count === 1 ? '1 set' : `${count} sets`;
 }
@@ -247,6 +258,29 @@ export default function HistoryScreen() {
   const { colors } = theme;
   const { settings } = useSettings();
   const { sessions, loading, sessionsByDay, reload } = useHistory();
+  const dataVersion = useDataVersion();
+  const [prCountBySession, setPrCountBySession] = useState<Map<string, number>>(() => new Map());
+
+  useEffect(() => {
+    let cancelled = false;
+    personalRecordRepository
+      .list()
+      .then((records) => {
+        if (cancelled) return;
+        const counts = new Map<string, number>();
+        for (const pr of records) {
+          if (!pr.sessionId) continue;
+          counts.set(pr.sessionId, (counts.get(pr.sessionId) ?? 0) + 1);
+        }
+        setPrCountBySession(counts);
+      })
+      .catch(() => {
+        /* non-blocking badge data */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dataVersion]);
   const unit = settings.weightUnit;
 
   // The clock is read once per mount so every label in one render agrees.
@@ -461,8 +495,16 @@ export default function HistoryScreen() {
                           ·
                         </Text>
                         <Text style={[styles.metaValue, { color: colors.accent }]}>
-                          {formatWeightWithUnit(sessionVolume(session), unit, 0)}
+                          {formatVolumeGrouped(sessionVolume(session), unit)}
                         </Text>
+                        {(prCountBySession.get(session.id) ?? 0) > 0 ? (
+                          <View style={[styles.prBadge, { backgroundColor: colors.accentMuted }]}>
+                            <TrophyIcon size={11} color={colors.accent} />
+                            <Text style={[styles.prBadgeText, { color: colors.accent }]}>
+                              {prCountBySession.get(session.id)} PR{(prCountBySession.get(session.id) ?? 0) > 1 ? 's' : ''}
+                            </Text>
+                          </View>
+                        ) : null}
                       </View>
                     </Card>
                   </Pressable>
@@ -500,8 +542,12 @@ export default function HistoryScreen() {
                         title={session.title ?? 'Workout'}
                         subtitle={`${formatShortDate(session.date)} · ${formatDuration(
                           session.durationSeconds,
-                        )} · ${setsLabel(sessionWorkingSetCount(session))}`}
-                        value={formatWeightWithUnit(sessionVolume(session), unit, 0)}
+                        )} · ${setsLabel(sessionWorkingSetCount(session))}${
+                          (prCountBySession.get(session.id) ?? 0) > 0
+                            ? ` · ★ ${prCountBySession.get(session.id)} PR`
+                            : ''
+                        }`}
+                        value={formatVolumeGrouped(sessionVolume(session), unit)}
                         showChevron
                         onPress={() => {
                           handleOpenSession(session.id);
@@ -641,6 +687,19 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.footnote,
     fontWeight: fontWeights.medium,
     ...tabularNums,
+  },
+  prBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    marginLeft: spacing.xs,
+  },
+  prBadgeText: {
+    fontSize: fontSizes.caption2,
+    fontWeight: fontWeights.bold,
   },
   metaRow: {
     flexDirection: 'row',

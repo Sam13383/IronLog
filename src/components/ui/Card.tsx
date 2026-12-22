@@ -58,7 +58,8 @@ const styles = StyleSheet.create({
     padding: layout.cardPadding,
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.88,
+    transform: [{ scale: 0.99 }],
   },
 });
 

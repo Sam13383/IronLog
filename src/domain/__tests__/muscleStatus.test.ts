@@ -261,12 +261,12 @@ describe('muscleStatus — activityScore', () => {
 describe('muscleStatus — LEVEL_COLORS', () => {
   it('is exactly the specified grey → green palette, in order', () => {
     expect([...LEVEL_COLORS]).toEqual([
-      '#3F3F46',
-      '#EF4444',
+      '#334155',
+      '#7C4A2D',
+      '#C26D1F',
+      '#F59E0B',
       '#F97316',
-      '#EAB308',
-      '#84CC16',
-      '#22C55E',
+      '#EF4444',
     ]);
   });
 
@@ -275,8 +275,8 @@ describe('muscleStatus — LEVEL_COLORS', () => {
   });
 
   it('starts neutral grey and ends green', () => {
-    expect(LEVEL_COLORS[0]).toBe('#3F3F46');
-    expect(LEVEL_COLORS[5]).toBe('#22C55E');
+    expect(LEVEL_COLORS[0]).toBe('#334155');
+    expect(LEVEL_COLORS[5]).toBe('#EF4444');
   });
 
   it('has no duplicate colours', () => {
@@ -627,7 +627,7 @@ describe('muscleStatus — rule 5: volume mode levels', () => {
     expect(untouched.weightedSets7d).toBe(0);
     expect(untouched.level).toBe(0);
     expect(untouched.intensity).toBe(1);
-    expect(LEVEL_COLORS[untouched.intensity - 1]).toBe('#3F3F46');
+    expect(LEVEL_COLORS[untouched.intensity - 1]).toBe('#334155');
   });
 });
 
@@ -699,12 +699,12 @@ describe('muscleStatus — rule 6: recency mode', () => {
 describe('muscleStatus — rule 7: intensity ↔ colour', () => {
   it('maps every level to the right palette entry', () => {
     const expected: Record<MuscleLevel, string> = {
-      0: '#3F3F46',
-      1: '#EF4444',
-      2: '#F97316',
-      3: '#EAB308',
-      4: '#84CC16',
-      5: '#22C55E',
+      0: '#334155',
+      1: '#7C4A2D',
+      2: '#C26D1F',
+      3: '#F59E0B',
+      4: '#F97316',
+      5: '#EF4444',
     };
     const setsForLevel: Record<MuscleLevel, number> = { 0: 0, 1: 1, 2: 2, 3: 5, 4: 10, 5: 16 };
     for (const level of [0, 1, 2, 3, 4, 5] as MuscleLevel[]) {
