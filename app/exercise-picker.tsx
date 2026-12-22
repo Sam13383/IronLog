@@ -14,7 +14,7 @@
  */
 
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -35,9 +35,15 @@ import {
   EmptyState,
   ListRow,
   SectionHeader,
+  Sheet,
+  Stepper,
 } from '@/components/ui';
+import { resolveMuscleTargets } from '@/domain/exerciseMuscles';
+import { MUSCLES } from '@/domain/muscles';
+import { quickLogExercise } from '@/features/workout/quickLog';
+import { displayWeightFromKg, toKgFromDisplay } from '@/lib/units';
 import { EQUIPMENT, MUSCLE_GROUPS, type Exercise, type MuscleGroup } from '@/domain/types';
-import { ExerciseFormSheet, useActiveWorkout, useExercises } from '@/features';
+import { ExerciseFormSheet, useActiveWorkout, useExercises, useSettings } from '@/features';
 import {
   fontSizes,
   fontWeights,
@@ -138,19 +144,33 @@ export default function ExercisePickerScreen() {
   const { colors } = theme;
   const insets = useSafeAreaInsets();
 
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const isQuickMode = mode === 'quick';
+
+  const { settings } = useSettings();
+  const unit = settings.weightUnit;
   const { search, loading } = useExercises();
   const { workout, addExercise } = useActiveWorkout();
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<GroupFilter>('all');
   const [formVisible, setFormVisible] = useState(false);
+  const [quickLoggedIds, setQuickLoggedIds] = useState<string[]>([]);
+  const [quickTarget, setQuickTarget] = useState<Exercise | null>(null);
+  const [quickSets, setQuickSets] = useState(3);
+  const [quickReps, setQuickReps] = useState(10);
+  const [quickWeightDisplay, setQuickWeightDisplay] = useState(0);
+  const [quickSaving, setQuickSaving] = useState(false);
 
   const addedIds = useMemo<ReadonlySet<string>>(
-    () => new Set((workout?.exercises ?? []).map((exercise) => exercise.exerciseId)),
-    [workout],
+    () =>
+      isQuickMode
+        ? new Set(quickLoggedIds)
+        : new Set((workout?.exercises ?? []).map((exercise) => exercise.exerciseId)),
+    [isQuickMode, quickLoggedIds, workout],
   );
 
-  const addedCount = workout?.exercises.length ?? 0;
+  const addedCount = isQuickMode ? quickLoggedIds.length : (workout?.exercises.length ?? 0);
 
   const items = useMemo(
     () => buildItems(search(query), filter),
@@ -159,6 +179,16 @@ export default function ExercisePickerScreen() {
 
   const handleAdd = useCallback(
     (exerciseId: string) => {
+      if (isQuickMode) {
+        const picked = search('').find((e) => e.id === exerciseId);
+        if (!picked) return;
+        setQuickTarget(picked);
+        setQuickSets(3);
+        setQuickReps(10);
+        setQuickWeightDisplay(picked.equipment === 'bodyweight' ? 0 : displayWeightFromKg(40, unit, 1));
+        Haptics.selectionAsync().catch(() => {});
+        return;
+      }
       // The store already ignores duplicates; checking first keeps the haptic
       // from firing on a row that is visibly marked as added.
       if (addedIds.has(exerciseId)) return;
@@ -167,8 +197,28 @@ export default function ExercisePickerScreen() {
         /* ignore - haptics unavailable (simulator, web, low power mode) */
       });
     },
-    [addExercise, addedIds],
+    [addExercise, addedIds, isQuickMode, search, unit],
   );
+
+  const handleSaveQuickLog = useCallback(async () => {
+    if (!quickTarget || quickSaving) return;
+    setQuickSaving(true);
+    try {
+      await quickLogExercise({
+        exerciseId: quickTarget.id,
+        setsCount: quickSets,
+        reps: quickReps,
+        weightKg: toKgFromDisplay(quickWeightDisplay, unit),
+      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setQuickLoggedIds((prev) => (prev.includes(quickTarget.id) ? prev : [...prev, quickTarget.id]));
+      setQuickTarget(null);
+    } catch (err: unknown) {
+      console.warn('[IronLog] Quick log failed.', err);
+    } finally {
+      setQuickSaving(false);
+    }
+  }, [quickReps, quickSaving, quickSets, quickTarget, quickWeightDisplay, unit]);
 
   const handleDone = useCallback(() => {
     router.back();
@@ -339,7 +389,7 @@ export default function ExercisePickerScreen() {
         ]}
       >
         <Text style={[styles.footerCount, { color: colors.textSecondary }]}>
-          {`${addedCount} selected`}
+          {isQuickMode ? (addedCount === 1 ? '1 exercise logged today' : `${addedCount} logged today`) : `${addedCount} selected`}
         </Text>
         {addedCount > 0 ? (
           <Button
@@ -356,6 +406,68 @@ export default function ExercisePickerScreen() {
         )}
       </View>
 
+      <Sheet
+        visible={quickTarget !== null}
+        onClose={() => setQuickTarget(null)}
+        title={quickTarget?.name ?? 'Log exercise'}
+      >
+        {quickTarget ? (
+          <View style={styles.quickSheetBody}>
+            <Text style={[styles.quickMuscles, { color: colors.accent }]}>
+              {resolveMuscleTargets(quickTarget)
+                .map((t) => MUSCLES.find((m) => m.slug === t.slug)?.label ?? t.slug)
+                .join(' · ')}
+            </Text>
+            <View style={styles.quickStepperGroup}>
+              <Text style={[styles.quickLabel, { color: colors.textMuted }]}>SETS</Text>
+              <Stepper
+                value={quickSets}
+                onChange={setQuickSets}
+                step={1}
+                min={1}
+                max={20}
+                decimals={0}
+              />
+            </View>
+            <View style={styles.quickStepperGroup}>
+              <Text style={[styles.quickLabel, { color: colors.textMuted }]}>REPS PER SET</Text>
+              <Stepper
+                value={quickReps}
+                onChange={setQuickReps}
+                step={1}
+                min={1}
+                max={100}
+                decimals={0}
+              />
+            </View>
+            <View style={styles.quickStepperGroup}>
+              <Text style={[styles.quickLabel, { color: colors.textMuted }]}>
+                WEIGHT ({unit.toUpperCase()})
+              </Text>
+              <Stepper
+                value={quickWeightDisplay}
+                onChange={setQuickWeightDisplay}
+                step={unit === 'kg' ? 2.5 : 5}
+                min={0}
+                max={unit === 'kg' ? 400 : 900}
+                decimals={1}
+                unit={unit}
+              />
+            </View>
+            <Button
+              label={quickSaving ? 'Saving…' : 'Log to today'}
+              loading={quickSaving}
+              onPress={() => {
+                void handleSaveQuickLog();
+              }}
+              variant="primary"
+              size="lg"
+              fullWidth
+            />
+          </View>
+        ) : null}
+      </Sheet>
+
       <ExerciseFormSheet
         visible={formVisible}
         onClose={handleCloseForm}
@@ -368,6 +480,22 @@ export default function ExercisePickerScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  quickSheetBody: {
+    gap: spacing.lg,
+    paddingBottom: spacing.xl,
+  },
+  quickMuscles: {
+    fontSize: fontSizes.footnote,
+    fontWeight: fontWeights.semibold,
+  },
+  quickStepperGroup: {
+    gap: spacing.xs,
+  },
+  quickLabel: {
+    fontSize: fontSizes.caption2,
+    fontWeight: fontWeights.semibold,
+    letterSpacing: 0.9,
   },
   headerRow: {
     flexDirection: 'row',

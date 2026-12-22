@@ -10,7 +10,7 @@ import {
   SettingsIcon,
   TargetIcon,
 } from '@/components/icons';
-import { fontSizes, fontWeights, layout, useTheme } from '@/theme';
+import { fontWeights, layout, useTheme } from '@/theme';
 
 /** Height reserved for the icon + label row above the safe-area inset. */
 const ICON_SIZE = 22;

@@ -37,7 +37,7 @@
  */
 
 import * as Haptics from 'expo-haptics';
-import { router, useIsFocused } from 'expo-router';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
@@ -64,7 +64,6 @@ import {
   ArrowUpIcon,
   DumbbellIcon,
   PlusIcon,
-  PlayIcon,
   SettingsIcon,
   TimerIcon,
 } from '@/components/icons';
@@ -161,6 +160,10 @@ const COLOR_MODE_OPTIONS: SegmentedControlOption[] = [
 
 function openWorkout(): void {
   router.push('/workout');
+}
+
+function openQuickAdd(): void {
+  router.push({ pathname: '/exercise-picker', params: { mode: 'quick' } });
 }
 
 function openSettings(): void {
@@ -1033,6 +1036,12 @@ export default function HomeScreen() {
   const prs = useMemo(() => topPRs.slice(0, PR_TILE_COUNT), [topPRs]);
 
   // ---- Handlers ----------------------------------------------------------
+  useFocusEffect(
+    useCallback(() => {
+      void reloadMuscleStatus();
+    }, [reloadMuscleStatus]),
+  );
+
   const handleRefresh = useCallback(() => {
     // `useStats` re-derives from the data-version signal whenever a write
     // lands, so refreshing the three read models is enough. The muscle status
@@ -1099,8 +1108,8 @@ export default function HomeScreen() {
           <View style={styles.headerActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={hasContent ? 'Resume workout' : 'Start workout'}
-              onPress={openWorkout}
+              accessibilityLabel="Add exercise"
+              onPress={openQuickAdd}
               style={({ pressed }) => [
                 styles.headerStartPill,
                 {
@@ -1109,9 +1118,9 @@ export default function HomeScreen() {
                 pressed && styles.pressed,
               ]}
             >
-              <PlayIcon size={13} color={theme.colors.onAccent} />
+              <PlusIcon size={15} color={theme.colors.onAccent} strokeWidth={2.4} />
               <Text style={[styles.headerStartText, { color: theme.colors.onAccent }]}>
-                {hasContent ? 'Resume' : 'Start'}
+                Add
               </Text>
             </Pressable>
             <Pressable

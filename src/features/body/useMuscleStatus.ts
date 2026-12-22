@@ -26,7 +26,7 @@
  * recompute always produces a fresh reference.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { MUSCLES, type MuscleSlug } from '@/domain/muscles';
 import {
@@ -37,10 +37,11 @@ import {
   type MuscleStatusSnapshot,
   type NeglectedMuscle,
 } from '@/domain/muscleStatus';
-import type { Exercise, WorkoutSession } from '@/domain/types';
+import type { ActiveWorkout, Exercise, ExerciseSet, WorkoutSession } from '@/domain/types';
 import { exerciseRepository, sessionRepository } from '@/data/repositories';
 import { getDataVersion, useDataVersion } from '@/features/internal/dataVersion';
 import { createStore, useStore } from '@/features/internal/store';
+import { useActiveWorkout } from '@/features/workout/activeWorkoutStore';
 
 /** Result shape of {@link useMuscleStatus}. */
 export interface MuscleStatusApi {
@@ -116,6 +117,58 @@ const EMPTY_SNAPSHOT: MuscleStatusSnapshot = freezeSnapshot({
     (muscle): NeglectedMuscle => ({ slug: muscle.slug, daysSince: undefined }),
   ),
 });
+
+/**
+ * Projects an in-progress workout draft into a synthetic "today" session so
+ * exercises and sets added mid-workout immediately reflect on the body map and
+ * muscle list without forcing the user to finish the session first.
+ */
+export function draftToSyntheticSession(workout: ActiveWorkout | null): WorkoutSession | null {
+  if (!workout || workout.exercises.length === 0) return null;
+  const nowIso = new Date().toISOString();
+  const sets: ExerciseSet[] = [];
+  for (const block of workout.exercises) {
+    const nonWarmups = block.sets.filter((s) => !s.isWarmup);
+    const doneNonWarmups = nonWarmups.filter((s) => s.isDone);
+    const sourceSets = doneNonWarmups.length > 0 ? doneNonWarmups : nonWarmups;
+    if (sourceSets.length > 0) {
+      sourceSets.forEach((s, index) => {
+        sets.push({
+          id: `draft-${block.exerciseId}-${s.id}`,
+          exerciseId: block.exerciseId,
+          setNumber: index + 1,
+          reps: Math.max(1, s.reps),
+          weightKg: Math.max(0, s.weightKg),
+          isWarmup: false,
+          isDone: true,
+          completedAt: s.completedAt ?? nowIso,
+        });
+      });
+    } else {
+      // Even an exercise added without sets yet lights up its target muscles for today.
+      sets.push({
+        id: `draft-${block.exerciseId}-pending`,
+        exerciseId: block.exerciseId,
+        setNumber: 1,
+        reps: 1,
+        weightKg: 0,
+        isWarmup: false,
+        isDone: true,
+        completedAt: nowIso,
+      });
+    }
+  }
+  if (sets.length === 0) return null;
+  return {
+    id: `synthetic-${workout.id}`,
+    date: nowIso,
+    title: workout.title ?? 'Active Workout',
+    durationSeconds: 0,
+    startedAt: workout.startedAt,
+    finishedAt: nowIso,
+    sets,
+  };
+}
 
 /** The all-level-0 snapshot, for precomputation and as the loading placeholder. */
 export function emptyMuscleStatusSnapshot(): MuscleStatusSnapshot {
@@ -274,17 +327,30 @@ const statusStore = createStore<MuscleStatusState>({
  * computed for the current data version.
  */
 export function useMuscleStatus(options?: { mode?: ColorMode }): MuscleStatusApi {
-  const mode: ColorMode = options?.mode ?? 'volume';
+  const mode: ColorMode = options?.mode ?? 'recency';
   const dataVersion = useDataVersion();
   const state = useStore(statusStore);
+  const { workout: activeWorkout } = useActiveWorkout();
   // Counted rather than boolean-derived so overlapping reloads cannot clear the
   // pending flag early. Written from event handlers only, never from the effect.
   const [forcedReads, setForcedReads] = useState(0);
 
   const key = snapshotCacheKey(dataVersion, mode);
   const cached = snapshots.get(key);
-  const status = state.key === key ? state.status : (cached ?? EMPTY_SNAPSHOT);
+  const baseStatus = state.key === key ? state.status : (cached ?? EMPTY_SNAPSHOT);
   const loading = (state.key !== key && cached === undefined) || forcedReads > 0;
+
+  const status = useMemo(() => {
+    const synthetic = draftToSyntheticSession(activeWorkout);
+    if (!synthetic || !storageCache) return baseStatus;
+    return freezeSnapshot(
+      computeMuscleStatus({
+        sessions: [...storageCache.sessions, synthetic],
+        exercises: storageCache.exercises,
+        mode,
+      }),
+    );
+  }, [activeWorkout, baseStatus, mode]);
 
   useEffect(() => {
     let cancelled = false;

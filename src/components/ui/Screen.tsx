@@ -26,7 +26,7 @@ export interface ScreenProps {
 }
 
 const DEFAULT_EDGES: Edge[] = ['bottom'];
-const BOTTOM_GUTTER = 32;
+const BOTTOM_GUTTER = 56;
 
 /**
  * Page-level container: safe-area aware, themed background, and either a
