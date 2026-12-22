@@ -328,13 +328,13 @@ describe.each(iconNames)('%s', (name) => {
   it('forwards size, color, strokeWidth and accessibilityLabel', () => {
     const element = Icon({
       size: 20,
-      color: '#C8FF00',
+      color: '#F97316',
       strokeWidth: 2.4,
       accessibilityLabel: `${name} label`,
     }) as Element;
 
     expect(element.props.size).toBe(20);
-    expect(element.props.color).toBe('#C8FF00');
+    expect(element.props.color).toBe('#F97316');
     expect(element.props.strokeWidth).toBe(2.4);
     expect(element.props.accessibilityLabel).toBe(`${name} label`);
   });

@@ -98,12 +98,12 @@ export function activityScore(weightedSets: number): number {
  * into this array, which is exactly what the SVG library expects.
  */
 export const LEVEL_COLORS: readonly [string, string, string, string, string, string] = [
-  '#3F3F46',
-  '#EF4444',
+  '#334155',
+  '#7C4A2D',
+  '#C26D1F',
+  '#F59E0B',
   '#F97316',
-  '#EAB308',
-  '#84CC16',
-  '#22C55E',
+  '#EF4444',
 ];
 
 /**

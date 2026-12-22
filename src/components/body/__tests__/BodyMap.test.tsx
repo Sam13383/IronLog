@@ -244,9 +244,9 @@ describe('BodyMap colouring', () => {
   it('pins the palette and thresholds the assertions below are written against', () => {
     // Literal hexes live here and only here; every other assertion reads
     // `LEVEL_COLORS`, so a palette edit cannot silently invalidate this suite.
-    expect(LEVEL_COLORS[0]).toBe('#3F3F46');
-    expect(LEVEL_COLORS[1]).toBe('#EF4444');
-    expect(LEVEL_COLORS[5]).toBe('#22C55E');
+    expect(LEVEL_COLORS[0]).toBe('#334155');
+    expect(LEVEL_COLORS[1]).toBe('#7C4A2D');
+    expect(LEVEL_COLORS[5]).toBe('#EF4444');
     expect(LEVEL_COLORS).toHaveLength(6);
     // Sanity: the scoring fixtures below assume these thresholds.
     expect(levelForWeightedSets(0)).toBe(0);

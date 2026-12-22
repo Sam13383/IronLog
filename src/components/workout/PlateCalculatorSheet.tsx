@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -116,7 +117,10 @@ function PlateCalculatorSheetComponent({
                   key={preset}
                   accessibilityRole="button"
                   accessibilityLabel={`Set target to ${preset} ${unit}`}
-                  onPress={() => setTargetWeight(preset)}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setTargetWeight(preset);
+                  }}
                   style={({ pressed }) => [
                     styles.presetChip,
                     {
@@ -148,7 +152,10 @@ function PlateCalculatorSheetComponent({
           <SegmentedControl
             options={barOptions}
             value={String(barWeight)}
-            onChange={(val) => setBarWeight(Number(val))}
+            onChange={(val) => {
+              Haptics.selectionAsync().catch(() => {});
+              setBarWeight(Number(val));
+            }}
           />
         </View>
 

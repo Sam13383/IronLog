@@ -53,7 +53,7 @@ const config = (_ctx: ConfigContext): IronLogConfig => ({
     // by us.
     adaptiveIcon: {
       foregroundImage: './assets/images/adaptive-icon.png',
-      backgroundColor: '#0A0A0F',
+      backgroundColor: '#0B0E14',
     },
   },
 
@@ -62,12 +62,12 @@ const config = (_ctx: ConfigContext): IronLogConfig => ({
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#0A0A0F',
+        backgroundColor: '#0B0E14',
         image: './assets/images/splash-icon.png',
         imageWidth: 200,
         resizeMode: 'contain',
         dark: {
-          backgroundColor: '#0A0A0F',
+          backgroundColor: '#0B0E14',
           image: './assets/images/splash-icon.png',
         },
       },
