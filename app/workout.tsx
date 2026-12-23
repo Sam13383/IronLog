@@ -29,7 +29,6 @@ import {
   TextInput,
   View,
   type AccessibilityActionEvent,
-  type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -43,7 +42,6 @@ import {
   ProgressRing,
   SectionHeader,
   Sheet,
-  Stepper,
 } from '@/components/ui';
 import { useReduceMotion } from '@/components/ui/useReduceMotion';
 import { personalRecordRepository, sessionRepository } from '@/data/repositories';
@@ -96,22 +94,9 @@ import {
 /** RPE values the pill cycles through, in order. */
 const RPE_CYCLE = [6, 7, 8, 9, 10];
 
-/** Weight increment, always expressed in kilograms (storage unit). */
-const WEIGHT_STEP_KG = 2.5;
-
 /** Upper bounds handed to the two steppers (display units for weight). */
 const REPS_MAX = 100;
 const WEIGHT_MAX_KG = 500;
-
-/**
- * Smallest width at which one `Stepper` is still usable.
- *
- * `Stepper` has two fixed 56pt buttons around a flexible value column, and its
- * value renders at a 32pt font. Below roughly this width the value column is
- * narrower than the number itself and the layout starts to clip, so a narrow
- * screen stacks the two steppers instead of placing them side by side.
- */
-const MIN_STEPPER_WIDTH = 180;
 
 /** How long the discard button stays armed, in milliseconds. */
 const DISCARD_CONFIRM_MS = 3000;
@@ -127,16 +112,6 @@ const LONG_PRESS_MS = 400;
 
 /** Accessibility action exposed on the set number for VoiceOver users. */
 const REMOVE_ACTION = [{ name: 'remove', label: 'Remove set' }];
-
-/**
- * Vertical hit-slop that lifts the 28pt meta pills to the 44pt minimum.
- *
- * Horizontal expansion is deliberately *not* used: the warmup and RPE pills sit
- * `spacing.xs` apart, so widening both would make their touch areas overlap and
- * give the user an ambiguous target. The pills are widened to 44pt in the style
- * sheet instead, which is the only way to reach the minimum without overlap.
- */
-const META_PILL_HIT_SLOP_Y = (minTouchTarget - 28) / 2;
 
 // ---------------------------------------------------------------------------
 // Muscle targeting constants
@@ -333,8 +308,6 @@ interface SetRowProps {
   unit: WeightUnit;
   previousSet?: PreviousSetHint;
   livePr?: LivePRKind | null;
-  /** True when the two steppers fit side by side at the current width. */
-  sideBySide: boolean;
   /**
    * Called with the exercise's primary slugs when this row's done-toggle
    * completes a set. A stable callback from the screen; `SetRow` never resolves
@@ -347,14 +320,9 @@ interface SetRowProps {
 }
 
 /**
- * One editable set: number, warmup + RPE pills, a reps stepper, a weight
- * stepper and the done toggle.
- *
- * Layout note: `Stepper` renders two fixed 56pt buttons around a flexible value
- * column and offers no compact variant, so two of them cannot share a row on a
- * narrow phone without clipping the numbers. The caller passes `sideBySide`
- * (derived from the measured card width); when there is not enough room the
- * steppers stack, and every touch target stays full size either way.
+ * One editable set rendered as a flat, airy table row with hairline dividers:
+ *   Line 1: SET badge | PREV hint | KG input | REPS input | Done checkmark
+ *   Line 2: Quiet inline utility strip (W, RPE, live PR badge, subtle remove)
  */
 const SetRow = memo(function SetRow({
   exerciseId,
@@ -363,7 +331,6 @@ const SetRow = memo(function SetRow({
   unit,
   previousSet,
   livePr,
-  sideBySide,
   onSetCompleted,
   updateSet,
   toggleSetDone,
@@ -375,26 +342,63 @@ const SetRow = memo(function SetRow({
   const isDone = set.isDone;
   const isWarmup = set.isWarmup;
 
-  // Weight is stored in kg and only converted at the edges of the stepper: the
-  // step is 2.5 kg expressed in whatever unit the user reads, so a tap always
-  // means the same physical load.
   const weightDisplay = displayWeightFromKg(set.weightKg, unit, 1);
-  const weightStep = displayWeightFromKg(WEIGHT_STEP_KG, unit, 1);
   const weightMax = displayWeightFromKg(WEIGHT_MAX_KG, unit, 1);
 
-  const handleRepsChange = useCallback(
-    (next: number) => {
-      updateSet(exerciseId, set.id, { reps: next });
+  const [weightDraft, setWeightDraft] = useState<string | null>(null);
+  const [repsDraft, setRepsDraft] = useState<string | null>(null);
+
+  const weightText = weightDraft ?? (weightDisplay === 0 ? '' : String(weightDisplay));
+  const repsText = repsDraft ?? (set.reps === 0 ? '' : String(set.reps));
+
+  const handleWeightFocus = useCallback(() => {
+    setWeightDraft(weightDisplay === 0 ? '' : String(weightDisplay));
+  }, [weightDisplay]);
+
+  const handleWeightTextChange = useCallback(
+    (raw: string) => {
+      const normalized = raw.replace(',', '.');
+      setWeightDraft(normalized);
+      if (normalized.trim() === '') {
+        updateSet(exerciseId, set.id, { weightKg: 0 });
+        return;
+      }
+      const parsed = Number.parseFloat(normalized);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        const clamped = Math.min(weightMax, Math.round(parsed * 10) / 10);
+        updateSet(exerciseId, set.id, { weightKg: toKgFromDisplay(clamped, unit) });
+      }
+    },
+    [exerciseId, set.id, unit, updateSet, weightMax],
+  );
+
+  const handleWeightBlur = useCallback(() => {
+    setWeightDraft(null);
+  }, []);
+
+  const handleRepsFocus = useCallback(() => {
+    setRepsDraft(set.reps === 0 ? '' : String(set.reps));
+  }, [set.reps]);
+
+  const handleRepsTextChange = useCallback(
+    (raw: string) => {
+      const digits = raw.replace(/[^0-9]/g, '');
+      setRepsDraft(digits);
+      if (digits === '') {
+        updateSet(exerciseId, set.id, { reps: 0 });
+        return;
+      }
+      const parsed = Number.parseInt(digits, 10);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        updateSet(exerciseId, set.id, { reps: Math.min(REPS_MAX, parsed) });
+      }
     },
     [exerciseId, set.id, updateSet],
   );
 
-  const handleWeightChange = useCallback(
-    (nextDisplay: number) => {
-      updateSet(exerciseId, set.id, { weightKg: toKgFromDisplay(nextDisplay, unit) });
-    },
-    [exerciseId, set.id, unit, updateSet],
-  );
+  const handleRepsBlur = useCallback(() => {
+    setRepsDraft(null);
+  }, []);
 
   const handleCycleRpe = useCallback(() => {
     updateSet(exerciseId, set.id, { rpe: nextRpe(set.rpe) });
@@ -405,9 +409,6 @@ const SetRow = memo(function SetRow({
   }, [exerciseId, isWarmup, set.id, updateSet]);
 
   const handleToggleDone = useCallback(() => {
-    // Warmup sets never count as training stimulus in `muscleStatus.ts`, so the
-    // transient confirmation is skipped for them: announcing "Hit: Chest" for a
-    // warmup would contradict the muscle map this banner is meant to explain.
     const wasWarmup = set.isWarmup;
     const nowDone = toggleSetDone(exerciseId, set.id);
     if (nowDone) {
@@ -435,21 +436,32 @@ const SetRow = memo(function SetRow({
   );
 
   const rpeLabel = set.rpe === undefined ? 'RPE' : `RPE ${set.rpe}`;
+  const doneBg =
+    theme.mode === 'dark'
+      ? 'rgba(249, 115, 22, 0.08)'
+      : 'rgba(194, 65, 12, 0.06)';
+
+  const prevLabel =
+    previousSet && !isWarmup
+      ? `${formatWeightCompact(previousSet.weightKg, unit)} × ${previousSet.reps}`
+      : '—';
 
   return (
-    // Long-press anywhere on the row removes the set. The steppers and pills
-    // inside are their own touchables, so they win the responder and a hold on
-    // a stepper button repeats the value instead of deleting the set.
     <Pressable
       accessible={false}
       onLongPress={handleRemove}
       delayLongPress={LONG_PRESS_MS}
       style={[
         styles.setRow,
-        isDone && { backgroundColor: colors.accentMuted },
+        { borderTopColor: colors.border },
+        isDone && {
+          backgroundColor: doneBg,
+          borderLeftWidth: 3,
+          borderLeftColor: colors.accent,
+        },
       ]}
     >
-      <View style={styles.setMetaRow}>
+      <View style={styles.setMainRow}>
         <View
           style={[
             styles.setNumberCell,
@@ -463,30 +475,104 @@ const SetRow = memo(function SetRow({
             style={[
               styles.setNumber,
               { color: isWarmup ? colors.accent : colors.textSecondary },
-              isDone && styles.setNumberDone,
             ]}
           >
             {isWarmup ? 'W' : setNumber}
           </Text>
         </View>
 
+        <View style={styles.prevCell}>
+          <Text
+            numberOfLines={1}
+            style={[styles.prevHint, { color: colors.textMuted }]}
+          >
+            {prevLabel}
+          </Text>
+        </View>
+
+        <TextInput
+          value={weightText}
+          onChangeText={handleWeightTextChange}
+          onFocus={handleWeightFocus}
+          onBlur={handleWeightBlur}
+          keyboardType="decimal-pad"
+          placeholder="0"
+          placeholderTextColor={colors.textMuted}
+          selectTextOnFocus
+          accessibilityLabel={`weight of set ${setNumber}`}
+          style={[
+            styles.numInput,
+            styles.weightInput,
+            {
+              color: colors.text,
+              backgroundColor: colors.surfaceSunken,
+              borderColor: weightDraft !== null ? colors.accent : colors.border,
+            },
+          ]}
+        />
+
+        <TextInput
+          value={repsText}
+          onChangeText={handleRepsTextChange}
+          onFocus={handleRepsFocus}
+          onBlur={handleRepsBlur}
+          keyboardType="number-pad"
+          placeholder="0"
+          placeholderTextColor={colors.textMuted}
+          selectTextOnFocus
+          accessibilityLabel={`reps of set ${setNumber}`}
+          style={[
+            styles.numInput,
+            styles.repsInput,
+            {
+              color: colors.text,
+              backgroundColor: colors.surfaceSunken,
+              borderColor: repsDraft !== null ? colors.accent : colors.border,
+            },
+          ]}
+        />
+
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityLabel={`Mark set ${setNumber} as done`}
+          accessibilityState={{ checked: isDone }}
+          onPress={handleToggleDone}
+          hitSlop={4}
+          style={({ pressed }) => [
+            styles.doneToggle,
+            {
+              backgroundColor: isDone ? colors.accent : 'transparent',
+              borderColor: isDone ? colors.accent : colors.borderStrong,
+            },
+            pressed && styles.pressed,
+          ]}
+        >
+          <CheckIcon
+            size={18}
+            color={isDone ? colors.onAccent : colors.borderStrong}
+            strokeWidth={2.2}
+          />
+        </Pressable>
+      </View>
+
+      <View style={styles.setAuxRow}>
         <Pressable
           accessibilityRole="switch"
           accessibilityLabel="Warmup set"
           accessibilityState={{ checked: isWarmup }}
           onPress={handleToggleWarmup}
-          hitSlop={{ top: META_PILL_HIT_SLOP_Y, bottom: META_PILL_HIT_SLOP_Y }}
+          hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
           style={[
-            styles.metaPill,
+            styles.auxPill,
             {
-              backgroundColor: isWarmup ? colors.accentMuted : colors.surfaceElevated,
+              backgroundColor: isWarmup ? colors.accentMuted : 'transparent',
               borderColor: isWarmup ? colors.accent : colors.border,
             },
           ]}
         >
           <Text
             style={[
-              styles.metaPillLabel,
+              styles.auxPillLabel,
               { color: isWarmup ? colors.accent : colors.textMuted },
             ]}
           >
@@ -501,20 +587,19 @@ const SetRow = memo(function SetRow({
           }
           accessibilityState={{ selected: set.rpe !== undefined }}
           onPress={handleCycleRpe}
-          hitSlop={{ top: META_PILL_HIT_SLOP_Y, bottom: META_PILL_HIT_SLOP_Y }}
+          hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
           style={[
-            styles.metaPill,
-            styles.rpePill,
+            styles.auxPill,
             {
               backgroundColor:
-                set.rpe === undefined ? colors.surfaceElevated : colors.accentMuted,
+                set.rpe === undefined ? 'transparent' : colors.accentMuted,
               borderColor: set.rpe === undefined ? colors.border : colors.accent,
             },
           ]}
         >
           <Text
             style={[
-              styles.metaPillLabel,
+              styles.auxPillLabel,
               {
                 color: set.rpe === undefined ? colors.textMuted : colors.accent,
                 ...tabularNums,
@@ -525,111 +610,38 @@ const SetRow = memo(function SetRow({
           </Text>
         </Pressable>
 
-        <View style={styles.metaSpacer} />
-
-        {isDone ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Remove set ${setNumber}`}
-            onPress={handleRemove}
-            hitSlop={spacing.sm}
-            style={({ pressed }) => [
-              styles.removeButton,
-              pressed && styles.pressed,
-            ]}
+        {livePr ? (
+          <View
+            accessible
+            accessibilityLabel={
+              livePr === 'weight'
+                ? 'New weight personal record'
+                : 'New estimated 1RM personal record'
+            }
+            style={[styles.livePrBadge, { backgroundColor: colors.accent }]}
           >
-            <XIcon size={16} color={colors.textMuted} />
-          </Pressable>
+            <TrophyIcon size={10} color={colors.onAccent} />
+            <Text style={[styles.livePrText, { color: colors.onAccent }]}>
+              {livePr === 'weight' ? 'NEW PR' : '1RM PR'}
+            </Text>
+          </View>
         ) : null}
 
+        <View style={styles.metaSpacer} />
+
         <Pressable
-          accessibilityRole="checkbox"
-          accessibilityLabel={`Mark set ${setNumber} as done`}
-          accessibilityState={{ checked: isDone }}
-          onPress={handleToggleDone}
-          style={({ pressed }) => [
-            styles.doneToggle,
-            {
-              backgroundColor: isDone ? colors.accent : 'transparent',
-              borderColor: isDone ? colors.accent : colors.borderStrong,
-            },
-            pressed && styles.pressed,
-          ]}
+          accessibilityRole="button"
+          accessibilityLabel={`Remove set ${setNumber}`}
+          onPress={handleRemove}
+          hitSlop={10}
+          style={({ pressed }) => [styles.auxRemove, pressed && styles.pressed]}
         >
-          <CheckIcon
-            size={20}
-            color={isDone ? colors.onAccent : colors.borderStrong}
-            strokeWidth={2}
-          />
+          <XIcon size={14} color={colors.textMuted} />
         </Pressable>
-      </View>
-
-      {(previousSet && !isWarmup) || livePr ? (
-        <View style={styles.setInsightRow}>
-          {previousSet && !isWarmup ? (
-            <Text
-              numberOfLines={1}
-              style={[styles.prevHint, { color: colors.textSecondary }]}
-            >
-              Prev: {formatWeightCompact(previousSet.weightKg, unit)} × {previousSet.reps}
-            </Text>
-          ) : (
-            <View />
-          )}
-          {livePr ? (
-            <View
-              accessible
-              accessibilityLabel={
-                livePr === 'weight'
-                  ? 'New weight personal record'
-                  : 'New estimated 1RM personal record'
-              }
-              style={[styles.livePrBadge, { backgroundColor: colors.accent }]}
-            >
-              <TrophyIcon size={11} color={colors.onAccent} />
-              <Text style={[styles.livePrText, { color: colors.onAccent }]}>
-                {livePr === 'weight' ? 'NEW PR' : '1RM PR'}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      {/* The numeric values sit inside `Stepper`, which owns its own colours, so
-          a done row dims them by opacity. Kept at 0.85 so the numbers stay
-          comfortably readable against the accent tint. */}
-      <View
-        style={[
-          sideBySide ? styles.stepperRow : styles.stepperStack,
-          isDone && styles.stepperRowDone,
-        ]}
-      >
-        <Stepper
-          value={set.reps}
-          onChange={handleRepsChange}
-          step={1}
-          min={0}
-          max={REPS_MAX}
-          decimals={0}
-          label={`reps of set ${setNumber}`}
-          style={sideBySide ? styles.stepper : undefined}
-        />
-        <Stepper
-          value={weightDisplay}
-          onChange={handleWeightChange}
-          step={weightStep}
-          min={0}
-          max={weightMax}
-          decimals={1}
-          unit={unit}
-          label={`weight of set ${setNumber}`}
-          style={sideBySide ? styles.stepper : undefined}
-        />
       </View>
     </Pressable>
   );
 });
-
 interface ExerciseCardProps {
   exercise: DraftExercise;
   name: string;
@@ -789,7 +801,7 @@ const HitBanner = memo(function HitBanner({
       accessibilityLabel={spoken}
       accessibilityRole="text"
       pointerEvents="none"
-      style={[styles.hitBanner, { opacity, backgroundColor: colors.accentMuted }]}
+      style={[styles.hitBanner, { opacity, backgroundColor: colors.surfaceElevated, borderColor: colors.accent }]}
     >
       <Text numberOfLines={1} style={[styles.hitBannerText, { color: colors.accent }]}>
         {'Hit: '}
@@ -820,19 +832,6 @@ const ExerciseCard = memo(function ExerciseCard({
   const theme = useTheme();
   const { colors } = theme;
   const exerciseId = exercise.exerciseId;
-
-  // One measurement per card drives every set row: the steppers go side by side
-  // only when each would get at least `MIN_STEPPER_WIDTH`. Not measured by
-  // `useWindowDimensions` because the card is inset by the screen padding,
-  // the card padding and the row padding.
-  const [contentWidth, setContentWidth] = useState(0);
-
-  const handleLayout = useCallback((event: LayoutChangeEvent) => {
-    const width = event.nativeEvent.layout.width;
-    setContentWidth((previous) => (previous === width ? previous : width));
-  }, []);
-
-  const sideBySide = contentWidth === 0 || contentWidth >= MIN_STEPPER_WIDTH * 2;
 
   const handleAddSet = useCallback(() => {
     addSet(exerciseId);
@@ -902,18 +901,21 @@ const ExerciseCard = memo(function ExerciseCard({
       ) : null}
 
       {exercise.sets.length > 0 ? (
-        <View style={styles.columnLabels} onLayout={handleLayout}>
+        <View style={styles.columnLabels}>
           <Text style={[styles.columnLabel, styles.setColumnLabel, { color: colors.textMuted }]}>
             SET
           </Text>
-          <Text style={[styles.columnLabel, styles.flexColumnLabel, { color: colors.textMuted }]}>
-            REPS
+          <Text style={[styles.columnLabel, styles.prevColumnLabel, { color: colors.textMuted }]}>
+            PREV
           </Text>
-          <Text style={[styles.columnLabel, styles.flexColumnLabel, { color: colors.textMuted }]}>
+          <Text style={[styles.columnLabel, styles.weightColumnLabel, { color: colors.textMuted }]}>
             {weightColumnLabel}
           </Text>
-          <Text style={[styles.columnLabel, styles.rpeColumnLabel, { color: colors.textMuted }]}>
-            RPE
+          <Text style={[styles.columnLabel, styles.repsColumnLabel, { color: colors.textMuted }]}>
+            REPS
+          </Text>
+          <Text style={[styles.columnLabel, styles.doneColumnLabel, { color: colors.textMuted }]}>
+            ✓
           </Text>
         </View>
       ) : (
@@ -936,7 +938,6 @@ const ExerciseCard = memo(function ExerciseCard({
               unit={unit}
               previousSet={prevHint}
               livePr={livePr}
-              sideBySide={sideBySide}
               onSetCompleted={onSetCompleted}
               updateSet={updateSet}
               toggleSetDone={toggleSetDone}
@@ -1551,6 +1552,13 @@ export default function WorkoutScreen() {
         </Pressable>
       </View>
 
+      {/* 1c. Transient set-completion confirmation (non-overlapping top slot) */}
+      {hitFeedback !== null ? (
+        <View style={styles.hitBannerSlot}>
+          <HitBanner id={hitFeedback.id} labels={hitFeedback.labels} />
+        </View>
+      ) : null}
+
       {/* 2. Body ------------------------------------------------------------ */}
       <ScrollView
         style={styles.scroll}
@@ -1731,21 +1739,18 @@ export default function WorkoutScreen() {
         pointerEvents="box-none"
         style={[styles.overlayLayer, { bottom: insets.bottom + spacing.md }]}
       >
-        {/* 5a. Transient set-completion confirmation ------------------------ */}
-        {hitFeedback !== null ? (
-          <HitBanner id={hitFeedback.id} labels={hitFeedback.labels} />
-        ) : null}
-
-        {/* 5b. Rest timer --------------------------------------------------- */}
+        {/* 5. Rest timer (solid elevated capsule — no glass background bleed-through) */}
         {restActive ? (
-          <GlassSurface
-            styleVariant="regular"
-            elevated
-            borderRadius={radius.lg}
-            style={styles.restBar}
-            contentStyle={styles.restBlur}
+          <View
+            style={[
+              styles.restBar,
+              {
+                backgroundColor: colors.surfaceElevated,
+                borderColor: colors.borderStrong,
+              },
+            ]}
           >
-            <ProgressRing size={44} strokeWidth={4} progress={restProgress}>
+            <ProgressRing size={42} strokeWidth={3.5} progress={restProgress}>
               <Text style={[styles.restSeconds, { color: colors.text }]}>
                 {rest.remainingSeconds}
               </Text>
@@ -1760,7 +1765,7 @@ export default function WorkoutScreen() {
                 style={({ pressed }) => [
                   styles.restButton,
                   {
-                    backgroundColor: colors.surfaceElevated,
+                    backgroundColor: colors.surface,
                     borderColor: colors.border,
                   },
                   pressed && styles.pressed,
@@ -1789,7 +1794,7 @@ export default function WorkoutScreen() {
                 </Text>
               </Pressable>
             </View>
-          </GlassSurface>
+          </View>
         ) : null}
       </View>
 
@@ -2081,9 +2086,10 @@ const styles = StyleSheet.create({
   columnLabels: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: spacing.sm,
     marginTop: spacing.xs,
-    marginBottom: spacing.xxs,
-    paddingHorizontal: spacing.xxs,
+    paddingBottom: spacing.xs,
+    paddingHorizontal: spacing.xs,
   },
   columnLabel: {
     fontSize: fontSizes.caption2,
@@ -2092,16 +2098,24 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   setColumnLabel: {
-    width: 32,
+    width: 30,
     textAlign: 'center',
   },
-  flexColumnLabel: {
+  prevColumnLabel: {
     flex: 1,
+    textAlign: 'left',
+  },
+  weightColumnLabel: {
+    width: 74,
     textAlign: 'center',
   },
-  rpeColumnLabel: {
-    width: 72,
-    textAlign: 'right',
+  repsColumnLabel: {
+    width: 60,
+    textAlign: 'center',
+  },
+  doneColumnLabel: {
+    width: 36,
+    textAlign: 'center',
   },
   emptyHint: {
     fontSize: fontSizes.footnote,
@@ -2110,20 +2124,19 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   setRow: {
-    borderRadius: radius.md,
-    paddingVertical: spacing.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.xs,
-    marginBottom: spacing.xs,
+    gap: spacing.xs,
   },
-  setMetaRow: {
+  setMainRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.xxs,
+    gap: spacing.sm,
   },
   setNumberCell: {
-    width: 32,
-    minHeight: 24,
+    width: 30,
+    height: 30,
     borderRadius: radius.xs,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2133,53 +2146,70 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.bold,
     ...tabularNums,
   },
-  setNumberDone: {
-    opacity: 0.75,
+  prevCell: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
   },
-  metaPill: {
-    // At least 44x44: the warmup and RPE pills are real controls, and at their
-    // old 28pt they were the smallest targets in the app.
-    minHeight: minTouchTarget,
-    minWidth: minTouchTarget,
+  prevHint: {
+    fontSize: fontSizes.caption,
+    fontFamily: fontFamily.mono,
+    ...tabularNums,
+  },
+  numInput: {
+    height: 38,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    textAlign: 'center',
+    fontSize: fontSizes.subhead,
+    fontWeight: fontWeights.semibold,
+    fontFamily: fontFamily.mono,
+    paddingHorizontal: spacing.xs,
+    ...tabularNums,
+  },
+  weightInput: {
+    width: 74,
+  },
+  repsInput: {
+    width: 60,
+  },
+  setAuxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingLeft: 38,
+  },
+  auxPill: {
+    height: 24,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.pill,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rpePill: {
-    minWidth: 56,
-  },
-  metaPillLabel: {
-    fontSize: fontSizes.caption2,
+  auxPillLabel: {
+    fontSize: 11,
     fontWeight: fontWeights.semibold,
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
-  setInsightRow: {
-    flexDirection: 'row',
+  auxRemove: {
+    width: 24,
+    height: 24,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xs,
+    justifyContent: 'center',
   },
   livePrBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
+    paddingVertical: 2,
     borderRadius: radius.pill,
   },
   livePrText: {
     fontSize: 10,
     fontWeight: fontWeights.bold,
     letterSpacing: 0.4,
-  },
-  prevHint: {
-    fontSize: fontSizes.caption2,
-    fontFamily: fontFamily.mono,
-    ...tabularNums,
-    marginRight: spacing.xs,
   },
   quickStartStack: {
     gap: spacing.md,
@@ -2277,28 +2307,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   doneToggle: {
-    width: minTouchTarget,
-    height: minTouchTarget,
-    borderRadius: minTouchTarget / 2,
-    borderWidth: 1,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  stepperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.xs,
-  },
-  stepper: {
-    flex: 1,
-  },
-  stepperStack: {
-    gap: spacing.xs,
-    marginTop: spacing.xs,
-  },
-  stepperRowDone: {
-    opacity: 0.85,
   },
   cardFooter: {
     marginTop: spacing.sm,
@@ -2339,28 +2353,37 @@ const styles = StyleSheet.create({
    * The transient "Hit: …" pill. Sized to its content and centred, so it never
    * spans the full width and never pushes the rest bar around.
    */
+  hitBannerSlot: {
+    paddingHorizontal: layout.screenPadding,
+    paddingBottom: spacing.xs,
+  },
   hitBanner: {
-    alignSelf: 'center',
+    alignSelf: 'flex-start',
     maxWidth: '100%',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: 5,
     borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   hitBannerText: {
-    fontSize: fontSizes.footnote,
+    fontSize: fontSizes.caption,
     fontWeight: fontWeights.semibold,
     letterSpacing: 0.2,
   },
   restBar: {
-    overflow: 'hidden',
-  },
-  restBlur: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     minHeight: REST_BAR_HEIGHT,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+    elevation: 8,
   },
   restSeconds: {
     fontSize: fontSizes.caption2,

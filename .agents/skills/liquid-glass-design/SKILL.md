@@ -279,3 +279,11 @@ VStack { /* content */ }
 - Interactive controls that need visual depth and touch feedback
 - Widgets that should integrate with the system's Liquid Glass appearance
 - Morphing transitions between related UI states
+
+---
+
+## IronLog Project Overrides (Mandatory)
+
+- **NEVER use Liquid Glass on background surfaces:** Do not apply `GlassSurface` or `BlurView` to screen backgrounds, modal/sheet backgrounds, full-width tab-bar background strips, or large content cards.
+- **Strict scope:** Reserve `GlassSurface` and `GlassGroup` strictly for **compact floating or header interactive controls** (e.g. header `+ Add` pill, circular icon buttons, compact toolbar pills such as `Plates`).
+- **Visual verification:** Always render and critically inspect every PNG screenshot before opening or updating a PR — fix any overlap, crowding, heavy nesting, or clipping before shipping.

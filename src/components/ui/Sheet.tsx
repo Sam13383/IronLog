@@ -13,8 +13,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { GlassSurface } from './GlassSurface';
-
 import {
   fontSizes,
   fontWeights,
@@ -65,11 +63,8 @@ function SheetComponent({
       transparent={false}
       allowSwipeDismissal
     >
-      <GlassSurface
-        styleVariant="regular"
-        elevated
-        bordered={false}
-        style={styles.root}
+      <View
+        style={[styles.root, { backgroundColor: theme.colors.surface }]}
         accessibilityViewIsModal
       >
         <View style={styles.handleContainer} accessible={false}>
@@ -126,7 +121,7 @@ function SheetComponent({
         >
           {children}
         </ScrollView>
-      </GlassSurface>
+      </View>
     </Modal>
   );
 }

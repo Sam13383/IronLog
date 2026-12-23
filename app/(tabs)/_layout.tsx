@@ -9,7 +9,6 @@ import {
   SettingsIcon,
   TargetIcon,
 } from '@/components/icons';
-import { GlassSurface } from '@/components/ui';
 import { fontWeights, layout, useTheme } from '@/theme';
 
 /** Height reserved for the icon + label row above the safe-area inset. */
@@ -47,16 +46,8 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.colors.accent,
         tabBarInactiveTintColor: theme.colors.textMuted,
-        tabBarBackground: () => (
-          <GlassSurface
-            styleVariant="regular"
-            elevated
-            bordered={false}
-            style={StyleSheet.absoluteFill}
-          />
-        ),
         tabBarStyle: {
-          backgroundColor: 'transparent',
+          backgroundColor: theme.colors.surface,
           borderTopColor: theme.colors.border,
           borderTopWidth: StyleSheet.hairlineWidth,
           elevation: 0,
