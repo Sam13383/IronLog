@@ -560,9 +560,11 @@ export default function ExerciseDetailScreen() {
                 <HeroTag key={tag} label={tag} />
               ))}
             </View>
-            <Text style={[styles.footnote, { color: theme.colors.textMuted }]}>
-              Added {formatShortDate(exercise.createdAt)}
-            </Text>
+            {exercise.isCustom ? (
+              <Text style={[styles.footnote, { color: theme.colors.textMuted }]}>
+                Added {formatShortDate(exercise.createdAt)}
+              </Text>
+            ) : null}
           </View>
         </FadeIn>
 

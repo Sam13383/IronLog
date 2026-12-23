@@ -302,7 +302,17 @@ export default function HistoryScreen() {
   const selectedSessions = sessionsByDay.get(selectedDayISO) ?? [];
 
   const grid = useMemo(() => monthGrid(displayedMonth, 1), [displayedMonth]);
-  const recentSessions = useMemo(() => sessions.slice(0, RECENT_LIMIT), [sessions]);
+  const selectedSessionIds = useMemo(
+    () => new Set(selectedSessions.map((s) => s.id)),
+    [selectedSessions],
+  );
+  const recentSessions = useMemo(
+    () =>
+      sessions
+        .filter((s) => !selectedSessionIds.has(s.id))
+        .slice(0, RECENT_LIMIT),
+    [sessions, selectedSessionIds],
+  );
   const monthGroups = useMemo(
     () => groupSessionsByMonth(recentSessions),
     [recentSessions],
@@ -527,7 +537,7 @@ export default function HistoryScreen() {
       {/* 4. All sessions --------------------------------------------------- */}
       <FadeIn delay={STAGGER_MS * 3}>
         <View style={styles.section}>
-          <SectionHeader title="All sessions" />
+          <SectionHeader title={selectedSessions.length > 0 ? 'Earlier sessions' : 'All sessions'} />
           {monthGroups.length > 0 ? (
             monthGroups.map((group) => (
               <View key={group.key} style={styles.monthGroup}>

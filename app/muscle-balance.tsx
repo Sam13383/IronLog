@@ -642,13 +642,21 @@ export default function MuscleBalanceScreen() {
     [report],
   );
 
+  const focusSlugSet = useMemo(
+    () => new Set(focusRows.slice(0, 3).map((r) => r.slug)),
+    [focusRows],
+  );
+
   const sortedRows = useMemo(() => {
     if (sortMode !== SORT_ATTENTION) return report.rows;
+    // Exclude muscles already highlighted directly above in Focus so they do not
+    // duplicate back-to-back; the Name tab always lists all 16 muscles.
+    const remaining = report.rows.filter((row) => !focusSlugSet.has(row.slug));
     // `sort` is stable, so muscles of equal rank keep their MUSCLES order.
-    return [...report.rows].sort(
+    return [...remaining].sort(
       (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status],
     );
-  }, [report, sortMode]);
+  }, [report, sortMode, focusSlugSet]);
 
   /**
    * The anchor lifts, one row each.
@@ -836,6 +844,11 @@ export default function MuscleBalanceScreen() {
 
       {logEmpty ? null : (
         <>
+          {/* Coverage explanation */}
+          <Text style={[styles.coverageCaption, { color: colors.textMuted }]}>
+            Counts above show how many of 16 muscles have logged data for each signal (not how many are in target range).
+          </Text>
+
           {/* 4. Focus ----------------------------------------------------- */}
           <View style={styles.section}>
             <SectionHeader
@@ -847,7 +860,14 @@ export default function MuscleBalanceScreen() {
 
           {/* 5. All muscles ----------------------------------------------- */}
           <View style={styles.section}>
-            <SectionHeader title="All muscles" />
+            <SectionHeader
+              title="All muscles"
+              subtitle={
+                sortMode === SORT_ATTENTION && focusSlugSet.size > 0
+                  ? 'Remaining muscles by attention (Focus shown above)'
+                  : 'All 16 muscles · 4-wk avg volume'
+              }
+            />
             <SegmentedControl
               onChange={handleSortChange}
               options={SORT_OPTIONS}
@@ -1415,6 +1435,12 @@ const styles = StyleSheet.create({
   // Layout
   section: {
     marginBottom: layout.sectionGap,
+  },
+  coverageCaption: {
+    fontSize: fontSizes.caption,
+    lineHeight: lineHeights.tight,
+    marginBottom: spacing.md,
+    marginTop: -spacing.xs,
   },
   listCard: {
     marginTop: spacing.md,

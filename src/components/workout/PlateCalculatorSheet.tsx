@@ -27,16 +27,19 @@ export interface PlateCalculatorSheetProps {
   initialTargetWeight?: number;
 }
 
-/** Visual plate colour & relative height following IPF/IWF competition palettes. */
-function plateVisual(weight: number, unit: WeightUnit): { bg: string; fg: string; height: number } {
+/** Visual plate color & proportional diameter/thickness following IPF/IWF palettes. */
+function plateVisual(
+  weight: number,
+  unit: WeightUnit,
+): { bg: string; fg: string; height: number; width: number } {
   const kgEq = unit === 'kg' ? weight : weight / 2.20462;
-  if (kgEq >= 24) return { bg: '#E53935', fg: '#FFFFFF', height: 68 }; // 25 kg
-  if (kgEq >= 19) return { bg: '#1E88E5', fg: '#FFFFFF', height: 64 }; // 20 kg / 45 lb
-  if (kgEq >= 14) return { bg: '#FDD835', fg: '#111116', height: 58 }; // 15 kg / 35 lb
-  if (kgEq >= 9.5) return { bg: '#43A047', fg: '#FFFFFF', height: 52 }; // 10 kg / 25 lb
-  if (kgEq >= 4.2) return { bg: '#F5F5F7', fg: '#111116', height: 42 }; // 5 kg / 10 lb
-  if (kgEq >= 2) return { bg: '#5C5C6E', fg: '#FFFFFF', height: 34 }; // 2.5 kg / 5 lb
-  return { bg: '#3E3E4C', fg: '#FFFFFF', height: 28 }; // 1.25 kg / 2.5 lb
+  if (kgEq >= 24) return { bg: '#E53935', fg: '#FFFFFF', height: 84, width: 28 }; // 25 kg
+  if (kgEq >= 19) return { bg: '#1E88E5', fg: '#FFFFFF', height: 76, width: 26 }; // 20 kg / 45 lb
+  if (kgEq >= 14) return { bg: '#FDD835', fg: '#111116', height: 64, width: 22 }; // 15 kg / 35 lb
+  if (kgEq >= 9.5) return { bg: '#43A047', fg: '#FFFFFF', height: 54, width: 20 }; // 10 kg / 25 lb
+  if (kgEq >= 4.2) return { bg: '#F5F5F7', fg: '#111116', height: 42, width: 18 }; // 5 kg / 10 lb
+  if (kgEq >= 2) return { bg: '#5C5C6E', fg: '#FFFFFF', height: 34, width: 16 }; // 2.5 kg / 5 lb
+  return { bg: '#3E3E4C', fg: '#FFFFFF', height: 26, width: 14 }; // 1.25 kg / 2.5 lb
 }
 
 const QUICK_PRESETS: Record<WeightUnit, readonly number[]> = {
@@ -166,7 +169,7 @@ function PlateCalculatorSheetComponent({
               PER SIDE
             </Text>
             <Text style={[styles.perSideTotal, { color: colors.accent }]}>
-              {calc.perSideWeight} {unit} / side
+              {`${calc.perSideWeight}\u2009${unit} / side`}
             </Text>
           </View>
 
@@ -192,6 +195,7 @@ function PlateCalculatorSheetComponent({
                         {
                           backgroundColor: vis.bg,
                           height: vis.height,
+                          width: vis.width,
                         },
                       ]}
                     >
@@ -220,7 +224,7 @@ function PlateCalculatorSheetComponent({
                     <View style={styles.breakdownLeft}>
                       <View style={[styles.plateSwatch, { backgroundColor: vis.bg }]} />
                       <Text style={[styles.breakdownWeight, { color: colors.text }]}>
-                        {item.weight} {unit}
+                        {`${item.weight}\u2009${unit}`}
                       </Text>
                     </View>
                     <Text style={[styles.breakdownCount, { color: colors.textSecondary }]}>

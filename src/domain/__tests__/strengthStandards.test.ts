@@ -7,6 +7,7 @@ import {
   TIER_LABELS,
   anchorLiftForExerciseName,
   percentOfIntermediate,
+  strengthTierProgress,
   thresholdsFor,
   tierForRatio,
   type LiftKey,
@@ -256,5 +257,53 @@ describe('LiftKey coverage', () => {
       expect(standard.key).toBe(key);
       expect(standard.name.length).toBeGreaterThan(0);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// strengthTierProgress
+// ---------------------------------------------------------------------------
+
+describe('strengthTierProgress', () => {
+  const BENCH_MALE = thresholdsFor('benchPress', 'male');
+
+  it('computes consistent Intermediate -> Advanced progress for 116.7 kg / 81.2 kg male bench', () => {
+    const ratio = 116.7 / 81.2;
+    const progress = strengthTierProgress(ratio, BENCH_MALE);
+
+    expect(progress.tier).toBe(3);
+    expect(progress.tierLabel).toBe('Intermediate');
+    expect(progress.targetTier).toBe(4);
+    expect(progress.targetTierLabel).toBe('Advanced');
+    expect(progress.targetRatio).toBe(1.5);
+    expect(progress.percentOfTarget).toBeCloseTo(95.8, 1);
+    expect(progress.barFill).toBeCloseTo(ratio / 1.5, 3);
+    expect(progress.currentTierMarker).toBeCloseTo(1.0 / 1.5, 3);
+  });
+
+  it('measures progress toward Beginner when below Beginner threshold', () => {
+    const progress = strengthTierProgress(0.25, BENCH_MALE);
+    expect(progress.tier).toBe(1);
+    expect(progress.targetTier).toBe(1);
+    expect(progress.targetTierLabel).toBe('Beginner');
+    expect(progress.targetRatio).toBe(0.5);
+    expect(progress.percentOfTarget).toBe(50);
+    expect(progress.barFill).toBeCloseTo(0.5, 3);
+  });
+
+  it('measures Elite lifts against the Elite standard with full bar fill', () => {
+    const progress = strengthTierProgress(2.2, BENCH_MALE);
+    expect(progress.tier).toBe(5);
+    expect(progress.tierLabel).toBe('Elite');
+    expect(progress.targetTier).toBe(5);
+    expect(progress.targetRatio).toBe(2.0);
+    expect(progress.percentOfTarget).toBe(110);
+    expect(progress.barFill).toBe(1);
+  });
+
+  it('never rounds to 100.0% while strictly below the next tier threshold', () => {
+    const progress = strengthTierProgress(1.4999, BENCH_MALE);
+    expect(progress.tier).toBe(3);
+    expect(progress.percentOfTarget).toBe(99.9);
   });
 });

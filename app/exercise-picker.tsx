@@ -18,6 +18,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,6 +30,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CheckIcon, PlusIcon, SearchIcon, XIcon } from '@/components/icons';
+import { ScrollEdgeFade } from '@/components/ui/ScrollEdgeFade';
 import {
   Button,
   Chip,
@@ -153,6 +155,7 @@ export default function ExercisePickerScreen() {
   const { workout, addExercise } = useActiveWorkout();
 
   const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [filter, setFilter] = useState<GroupFilter>('all');
   const [formVisible, setFormVisible] = useState(false);
   const [quickLoggedIds, setQuickLoggedIds] = useState<string[]>([]);
@@ -287,6 +290,15 @@ export default function ExercisePickerScreen() {
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <View style={[styles.headerRow, { paddingTop: insets.top + spacing.sm }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={handleDone}
+          hitSlop={spacing.sm}
+          style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+        >
+          <XIcon size={20} color={colors.textSecondary} />
+        </Pressable>
         <Text
           accessibilityRole="header"
           numberOfLines={1}
@@ -294,67 +306,68 @@ export default function ExercisePickerScreen() {
         >
           Add exercise
         </Text>
-        <View style={styles.headerActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-            onPress={handleDone}
-            hitSlop={spacing.sm}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-          >
-            <XIcon size={20} color={colors.textSecondary} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Done adding exercises"
-            onPress={handleDone}
-            hitSlop={spacing.sm}
-            style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]}
-          >
-            <Text style={[styles.doneLabel, { color: colors.accent }]}>Done</Text>
-          </Pressable>
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Done adding exercises"
+          onPress={handleDone}
+          hitSlop={spacing.sm}
+          style={({ pressed }) => [styles.doneButton, pressed && styles.pressed]}
+        >
+          <Text style={[styles.doneLabel, { color: colors.accent }]}>Done</Text>
+        </Pressable>
       </View>
 
       <View
         style={[
           styles.searchRow,
-          { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+          {
+            backgroundColor: colors.surfaceElevated,
+            borderColor: searchFocused ? colors.accent : colors.border,
+          },
         ]}
       >
-        <SearchIcon size={18} color={colors.textMuted} />
+        <SearchIcon size={18} color={searchFocused ? colors.accent : colors.textMuted} />
         <TextInput
           accessibilityLabel="Search exercises"
           autoCapitalize="none"
           autoCorrect={false}
           autoFocus
           clearButtonMode="while-editing"
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
           onChangeText={setQuery}
           placeholder="Search exercises"
           placeholderTextColor={colors.textMuted}
           returnKeyType="search"
-          style={[styles.searchInput, { color: colors.text }]}
+          style={[
+            styles.searchInput,
+            { color: colors.text },
+            Platform.OS === 'web' ? ({ outlineStyle: 'none' } as never) : undefined,
+          ]}
           value={query}
         />
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipScroll}
-        contentContainerStyle={styles.chipRow}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Chip label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
-        {MUSCLE_GROUPS.map((group) => (
-          <Chip
-            key={group.value}
-            label={group.label}
-            selected={filter === group.value}
-            onPress={() => setFilter(group.value)}
-          />
-        ))}
-      </ScrollView>
+      <View style={styles.chipScrollWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipScroll}
+          contentContainerStyle={styles.chipRow}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Chip label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
+          {MUSCLE_GROUPS.map((group) => (
+            <Chip
+              key={group.value}
+              label={group.label}
+              selected={filter === group.value}
+              onPress={() => setFilter(group.value)}
+            />
+          ))}
+        </ScrollView>
+        <ScrollEdgeFade />
+      </View>
 
       <FlatList
         style={styles.list}
@@ -547,6 +560,10 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     paddingLeft: spacing.sm,
     fontSize: fontSizes.body,
+  },
+  chipScrollWrap: {
+    position: 'relative',
+    flexGrow: 0,
   },
   chipScroll: {
     flexGrow: 0,

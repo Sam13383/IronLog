@@ -24,6 +24,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
+  ScrollView,
   RefreshControl,
   StyleSheet,
   Text,
@@ -609,7 +610,12 @@ export default function MeasurementsScreen() {
             {formatShortDate(dateISO)}
           </Text>
         </View>
-        <View style={styles.chipRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
+          keyboardShouldPersistTaps="handled"
+        >
           <Chip
             label="Today"
             selected={dateISO === today}
@@ -634,7 +640,7 @@ export default function MeasurementsScreen() {
               }}
             />
           ))}
-        </View>
+        </ScrollView>
       </Card>
 
       {/* Entry form ------------------------------------------------------ */}
@@ -1094,9 +1100,10 @@ const styles = StyleSheet.create({
   },
   chipRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: spacing.sm,
-    marginTop: spacing.lg,
+    marginTop: spacing.md,
+    paddingRight: spacing.sm,
   },
   rowDivider: {
     marginVertical: spacing.md,
@@ -1138,7 +1145,7 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.semibold,
   },
   input: {
-    width: 76,
+    width: 90,
     minHeight: minTouchTarget,
     borderWidth: 1,
     borderRadius: radius.md,

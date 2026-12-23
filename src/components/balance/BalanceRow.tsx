@@ -282,7 +282,7 @@ function BalanceRowComponent({ row, unit, onPress }: BalanceRowProps) {
 
   const volumeText =
     row.volume.avgWeeklySets > 0
-      ? `${oneDecimal(row.volume.avgWeeklySets)} sets/wk`
+      ? `${oneDecimal(row.volume.avgWeeklySets)} sets/wk (4-wk avg)`
       : undefined;
   const sizeText =
     row.girth === undefined ? undefined : formatLengthWithUnit(row.girth.lastCm, unit);

@@ -136,7 +136,7 @@ const PR_TILE_WIDTH = 150;
 /** How many personal records the showcase lists. */
 const PR_TILE_COUNT = 5;
 /** Height of the anatomy figure; the map is the point of this screen. */
-const BODY_MAP_HEIGHT = 340;
+const BODY_MAP_HEIGHT = 296;
 /** How long the inline "Saved" confirmation on the weight input stays visible. */
 const SAVED_VISIBLE_MS = 2000;
 
@@ -390,8 +390,8 @@ const NeglectedSection = memo(function NeglectedSection({
       */}
       <Text style={[styles.sectionNote, { color: theme.colors.textMuted }]}>
         {mode === 'recency'
-          ? 'Colour shows time since training. Tag any group to see its history.'
-          : 'Colour shows weekly volume. Tag any group to see its history.'}
+          ? 'Color shows time since training. Tap any group to see its history.'
+          : 'Color shows weekly volume. Tap any group to see its history.'}
       </Text>
     </View>
   );
@@ -609,20 +609,19 @@ const BodyWeightSection = memo(function BodyWeightSection({
               style={[
                 styles.trendChip,
                 {
-                  backgroundColor:
-                    trendKg > 0 ? colors.successMuted : colors.dangerMuted,
+                  backgroundColor: colors.surfaceElevated,
                 },
               ]}
             >
               {trendKg > 0 ? (
-                <ArrowUpIcon size={14} color={colors.success} />
+                <ArrowUpIcon size={14} color={colors.textSecondary} />
               ) : (
-                <ArrowDownIcon size={14} color={colors.danger} />
+                <ArrowDownIcon size={14} color={colors.textSecondary} />
               )}
               <Text
                 style={[
                   styles.trendLabel,
-                  { color: trendKg > 0 ? colors.success : colors.danger },
+                  { color: colors.textSecondary },
                 ]}
               >
                 {formatWeightWithUnit(Math.abs(trendKg), unit, 1)}
@@ -806,20 +805,19 @@ const BodyWeightInputSection = memo(function BodyWeightInputSection({
               style={[
                 styles.trendChip,
                 {
-                  backgroundColor:
-                    trendKg > 0 ? colors.successMuted : colors.dangerMuted,
+                  backgroundColor: colors.surfaceElevated,
                 },
               ]}
             >
               {trendKg > 0 ? (
-                <ArrowUpIcon size={14} color={colors.success} />
+                <ArrowUpIcon size={14} color={colors.textSecondary} />
               ) : (
-                <ArrowDownIcon size={14} color={colors.danger} />
+                <ArrowDownIcon size={14} color={colors.textSecondary} />
               )}
               <Text
                 style={[
                   styles.trendLabel,
-                  { color: trendKg > 0 ? colors.success : colors.danger },
+                  { color: colors.textSecondary },
                 ]}
               >
                 {formatWeightWithUnit(Math.abs(trendKg), unit, 1)}
@@ -892,7 +890,7 @@ const ColorModeSection = memo(function ColorModeSection({
 
   return (
     <View style={styles.section}>
-      <SectionHeader title="Colour mode" />
+      <SectionHeader title="Color mode" />
       <SegmentedControl
         options={COLOR_MODE_OPTIONS}
         value={value}
@@ -1097,10 +1095,7 @@ export default function HomeScreen() {
             <Text style={[styles.wordmark, { color: theme.colors.textMuted }]}>
               IRONLOG
             </Text>
-            <View
-              accessible={false}
-              style={[styles.accentDot, { backgroundColor: theme.colors.accent }]}
-            />
+
           </View>
           <Text style={[styles.headerDate, { color: theme.colors.textSecondary }]}>
             {formatShortDate(now)}

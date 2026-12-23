@@ -16,6 +16,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
+  ScrollView,
   RefreshControl,
   StyleSheet,
   Text,
@@ -27,7 +28,7 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   BackIcon,
-  ScaleIcon,
+  CheckIcon,
   TrashIcon,
 } from '@/components/icons';
 import {
@@ -74,9 +75,9 @@ import {
 
 /** Range choices, in display order. `'0'` means "all time". */
 const RANGE_OPTIONS = [
-  { label: '7 days', value: '7' },
-  { label: '30 days', value: '30' },
-  { label: '90 days', value: '90' },
+  { label: '7D', value: '7' },
+  { label: '30D', value: '30' },
+  { label: '90D', value: '90' },
   { label: 'All', value: '0' },
 ] as const;
 
@@ -326,31 +327,17 @@ export default function BodyWeightScreen() {
       <Card style={styles.entryCard}>
         <View style={styles.entryHeader}>
           <SectionHeader title="Log weight" style={styles.entryHeaderText} />
-          <Text
-            accessibilityRole="header"
-            style={[styles.entryDate, { color: colors.textMuted }]}
-          >
-            {formatRelativeDay(selectedDateISO)}
-          </Text>
-        </View>
-
-        <View style={styles.readoutRow}>
-          <Text
-            accessible
-            accessibilityRole="text"
-            accessibilityLabel={`Weight ${formatWeightWithUnit(
-              toKgFromDisplay(displayWeight, unit),
-              unit,
-              WEIGHT_DECIMALS,
-            )}`}
-            style={[styles.readoutValue, { color: colors.text }]}
-          >
-            {displayWeight.toFixed(WEIGHT_DECIMALS)}
-          </Text>
-          <Text style={[styles.readoutUnit, { color: colors.textSecondary }]}>{unit}</Text>
-          {savedAt !== null ? (
-            <Text style={[styles.savedLabel, { color: colors.success }]}>Saved</Text>
-          ) : null}
+          <View style={styles.entryDateRow}>
+            {savedAt !== null ? (
+              <Text style={[styles.savedLabel, { color: colors.success }]}>Saved</Text>
+            ) : null}
+            <Text
+              accessibilityRole="header"
+              style={[styles.entryDate, { color: colors.textMuted }]}
+            >
+              {formatRelativeDay(selectedDateISO)}
+            </Text>
+          </View>
         </View>
 
         <Stepper
@@ -360,11 +347,17 @@ export default function BodyWeightScreen() {
           decimals={WEIGHT_DECIMALS}
           min={MIN_DISPLAY_WEIGHT}
           max={MAX_DISPLAY_WEIGHT}
+          unit={unit}
           label="weight"
           style={styles.stepper}
         />
 
-        <View style={styles.chipRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
+          keyboardShouldPersistTaps="handled"
+        >
           <Chip
             label="Today"
             selected={selectedDateISO === today}
@@ -389,7 +382,7 @@ export default function BodyWeightScreen() {
               }}
             />
           ))}
-        </View>
+        </ScrollView>
 
         <Button
           label="Save"
@@ -400,7 +393,7 @@ export default function BodyWeightScreen() {
           size="lg"
           fullWidth
           loading={saving}
-          icon={<ScaleIcon size={18} color={colors.onAccent} />}
+          icon={<CheckIcon size={18} color={colors.onAccent} />}
           style={styles.saveButton}
         />
       </Card>
@@ -480,9 +473,9 @@ export default function BodyWeightScreen() {
             deltaPositive={trendUp}
             icon={
               trendUp === undefined ? undefined : trendUp ? (
-                <ArrowUpIcon size={14} color={colors.success} />
+                <ArrowUpIcon size={14} color={colors.textSecondary} />
               ) : (
-                <ArrowDownIcon size={14} color={colors.danger} />
+                <ArrowDownIcon size={14} color={colors.textSecondary} />
               )
             }
           />
@@ -634,6 +627,11 @@ const styles = StyleSheet.create({
     flex: 1,
     marginBottom: 0,
   },
+  entryDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
   entryDate: {
     fontSize: fontSizes.footnote,
     fontWeight: fontWeights.medium,
@@ -668,9 +666,10 @@ const styles = StyleSheet.create({
   },
   chipRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: spacing.sm,
-    marginTop: spacing.lg,
+    marginTop: spacing.md,
+    paddingRight: spacing.sm,
   },
   saveButton: {
     marginTop: spacing.lg,

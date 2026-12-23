@@ -539,7 +539,7 @@ export default function SettingsScreen() {
         <View style={styles.section}>
           <SectionHeader
             title="Body map"
-            subtitle="How the muscle map is drawn and coloured"
+            subtitle="How the muscle map is drawn and colored"
           />
           <Card padded={false}>
             {/*
@@ -566,7 +566,7 @@ export default function SettingsScreen() {
             <Divider inset={DIVIDER_INSET} />
             <View style={styles.controlRow}>
               <Text style={[styles.controlLabel, { color: colors.text }]}>
-                Colour by
+                Color by
               </Text>
               <SegmentedControl
                 options={COLOR_MODE_OPTIONS.map((option) => ({
@@ -577,8 +577,9 @@ export default function SettingsScreen() {
                 onChange={handleColorModeChange}
               />
               <Text style={[styles.controlHint, { color: colors.textMuted }]}>
-                Volume: green means more sets this week. Recency: green means
-                trained more recently.
+                Volume: warmer ember/red means more sets this week; slate means
+                untrained. Recency: warmer ember/red means trained more
+                recently; slate means longest ago.
               </Text>
             </View>
           </Card>

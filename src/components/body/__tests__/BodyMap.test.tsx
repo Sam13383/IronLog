@@ -331,7 +331,8 @@ describe('BodyMap anatomy and presses', () => {
       expect(paths.some((path) => path.id === slug)).toBe(false);
     }
     expect(bodyProps.hiddenParts).toEqual(expect.arrayContaining([...DECORATIVE]));
-    expect(bodyProps.border).toBe('none');
+    expect(typeof bodyProps.border).toBe('string');
+    expect(bodyProps.border).not.toBe('none');
     expect(typeof bodyProps.defaultFill).toBe('string');
   });
 
@@ -487,8 +488,8 @@ describe('HeatmapLegend', () => {
     expect(markup).toContain('Just trained');
     // Every swatch is described by level + colour word + meaning, so the strip
     // never relies on colour alone.
-    expect(markup).toContain('Level 0 of 5, grey, never trained');
-    expect(markup).toContain('Level 5 of 5, green, today or yesterday');
+    expect(markup).toContain('Level 0 of 5, slate, never trained');
+    expect(markup).toContain('Level 5 of 5, red, today or yesterday');
   });
 
   it('honours explicit label overrides', () => {

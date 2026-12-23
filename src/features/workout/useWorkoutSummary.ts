@@ -10,7 +10,8 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import {
-  compareWithPrevious,
+  compareWithExerciseHistory,
+  deriveSessionNewPRs,
   sessionTotalReps,
   sessionVolume,
   sessionWorkingSetCount,
@@ -19,7 +20,6 @@ import {
 import type { Exercise, PersonalRecord, WorkoutSession } from '@/domain/types';
 import {
   exerciseRepository,
-  personalRecordRepository,
   sessionRepository,
 } from '@/data/repositories';
 import { formatDuration } from '@/lib/dates';
@@ -95,18 +95,17 @@ export function useWorkoutSummary(sessionId: string): WorkoutSummary {
         return;
       }
 
-      const [exercises, previous, records] = await Promise.all([
+      const [exercises, allSessions] = await Promise.all([
         exerciseRepository.list(),
-        sessionRepository.getPreviousSessionBefore(session),
-        personalRecordRepository.list(),
+        sessionRepository.list(),
       ]);
       if (cancelled) return;
 
       const comparison = withNames(
-        compareWithPrevious({ current: session, previous }),
+        compareWithExerciseHistory({ current: session, previousSessions: allSessions }),
         exercises,
       );
-      const newPRs = records.filter((record) => record.sessionId === session.id);
+      const newPRs = deriveSessionNewPRs(session, allSessions, exercises);
 
       setLoaded({ session, comparison, newPRs });
       setSettledKey(requestKey);
