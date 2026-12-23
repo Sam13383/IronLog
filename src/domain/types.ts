@@ -232,7 +232,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   onboardingCompleted: false,
   defaultRestSeconds: 90,
   bodyGender: 'male',
-  muscleColorMode: 'volume',
+  muscleColorMode: 'recency',
   // Listed explicitly even though `undefined` is the implicit value: their
   // presence here is what keeps them in step with the per-field coalesce in
   // `settingsRepository.withDefaults()`.

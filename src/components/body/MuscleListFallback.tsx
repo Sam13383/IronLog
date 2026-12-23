@@ -127,7 +127,13 @@ function MuscleListFallbackComponent({
             </Text>
             <Text
               numberOfLines={1}
-              style={[styles.recency, { color: colors.textMuted }]}
+              style={[
+                styles.recency,
+                {
+                  color: daysSince === 0 ? colors.accent : colors.textMuted,
+                  fontWeight: daysSince === 0 ? fontWeights.semibold : fontWeights.regular,
+                },
+              ]}
             >
               {recency}
             </Text>
@@ -136,7 +142,7 @@ function MuscleListFallbackComponent({
 
         return (
           <View key={muscle.slug}>
-            {index > 0 ? <Divider /> : null}
+            {index > 0 ? <Divider inset={spacing.lg} /> : null}
             {onMusclePress ? (
               <Pressable
                 accessibilityRole="button"
@@ -181,6 +187,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: minTouchTarget,
     paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
   },
   dot: {
     width: DOT_SIZE,

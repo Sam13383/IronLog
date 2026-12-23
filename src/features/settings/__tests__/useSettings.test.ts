@@ -266,11 +266,11 @@ describe('persisting a setting', () => {
 describe('body-map preferences', () => {
   it('defaults to the male silhouette in volume mode', async () => {
     expect(DEFAULT_SETTINGS.bodyGender).toBe('male');
-    expect(DEFAULT_SETTINGS.muscleColorMode).toBe('volume');
+    expect(DEFAULT_SETTINGS.muscleColorMode).toBe('recency');
 
     await coldStart();
     expect(getSettingsSnapshot().bodyGender).toBe('male');
-    expect(getSettingsSnapshot().muscleColorMode).toBe('volume');
+    expect(getSettingsSnapshot().muscleColorMode).toBe('recency');
   });
 
   it('stores bodyGender "female" and a reload returns it', async () => {
@@ -287,17 +287,17 @@ describe('body-map preferences', () => {
     expect(JSON.parse(raw ?? '{}')).toMatchObject({ bodyGender: 'female' });
   });
 
-  it('stores muscleColorMode "recency" and a reload returns it', async () => {
-    await settingsRepository.update({ muscleColorMode: 'recency' });
+  it('stores muscleColorMode "volume" and a reload returns it', async () => {
+    await settingsRepository.update({ muscleColorMode: 'volume' });
     await coldStart();
 
-    expect(getSettingsSnapshot().muscleColorMode).toBe('recency');
+    expect(getSettingsSnapshot().muscleColorMode).toBe('volume');
     expect(getSettingsSnapshot().muscleColorMode).not.toBe(
       DEFAULT_SETTINGS.muscleColorMode,
     );
 
     const raw = await readRawSettings();
-    expect(JSON.parse(raw ?? '{}')).toMatchObject({ muscleColorMode: 'recency' });
+    expect(JSON.parse(raw ?? '{}')).toMatchObject({ muscleColorMode: 'volume' });
   });
 
   it('keeps the two preferences independent of each other', async () => {
@@ -318,11 +318,11 @@ describe('body-map preferences', () => {
 
     const reset = await settingsRepository.reset();
     expect(reset.bodyGender).toBe('male');
-    expect(reset.muscleColorMode).toBe('volume');
+    expect(reset.muscleColorMode).toBe('recency');
 
     await coldStart();
     expect(getSettingsSnapshot().bodyGender).toBe('male');
-    expect(getSettingsSnapshot().muscleColorMode).toBe('volume');
+    expect(getSettingsSnapshot().muscleColorMode).toBe('recency');
   });
 });
 
@@ -349,7 +349,7 @@ describe('upgrading from a build without the body-map preferences', () => {
 
     // The regression guard: an old payload must not leave the new keys undefined.
     expect(settings.bodyGender).toBe('male');
-    expect(settings.muscleColorMode).toBe('volume');
+    expect(settings.muscleColorMode).toBe('recency');
 
     // …and nothing else may be lost on the way through the merge.
     expect(settings.weightUnit).toBe('lbs');
@@ -381,7 +381,7 @@ describe('upgrading from a build without the body-map preferences', () => {
     expect(JSON.parse(raw ?? '{}')).toEqual({
       ...OLD_PAYLOAD,
       bodyGender: 'female',
-      muscleColorMode: 'volume',
+      muscleColorMode: 'recency',
     });
   });
 });
