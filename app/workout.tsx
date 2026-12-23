@@ -105,7 +105,6 @@ const DISCARD_CONFIRM_MS = 3000;
 const REST_BAR_HEIGHT = 72;
 
 /** Extra scroll padding while the rest bar is visible. */
-const REST_BAR_SPACE = REST_BAR_HEIGHT + spacing.md;
 
 /** Delay before a long-press on a set row deletes it. */
 const LONG_PRESS_MS = 400;
@@ -1565,8 +1564,7 @@ export default function WorkoutScreen() {
         contentContainerStyle={[
           styles.scrollContent,
           {
-            paddingBottom:
-              spacing.xxxl + insets.bottom + (restActive ? REST_BAR_SPACE : 0),
+            paddingBottom: spacing.xxxl + (restActive ? spacing.md : insets.bottom),
           },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -1735,68 +1733,64 @@ export default function WorkoutScreen() {
         the rest bar sits at identical coordinates whether or not the banner is
         present, and the banner likewise when rest is inactive.
       */}
-      <View
-        pointerEvents="box-none"
-        style={[styles.overlayLayer, { bottom: insets.bottom + spacing.md }]}
-      >
-        {/* 5. Rest timer (solid elevated capsule — no glass background bleed-through) */}
-        {restActive ? (
-          <View
-            style={[
-              styles.restBar,
-              {
-                backgroundColor: colors.surfaceElevated,
-                borderColor: colors.borderStrong,
-              },
-            ]}
-          >
-            <ProgressRing size={42} strokeWidth={3.5} progress={restProgress}>
-              <Text style={[styles.restSeconds, { color: colors.text }]}>
-                {rest.remainingSeconds}
+      {/* 5. Rest timer — solid non-overlapping bottom dock footer */}
+      {restActive ? (
+        <View
+          style={[
+            styles.restDock,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+              paddingBottom: Math.max(insets.bottom, spacing.sm),
+            },
+          ]}
+        >
+          <ProgressRing size={42} strokeWidth={3.5} progress={restProgress}>
+            <Text style={[styles.restSeconds, { color: colors.text }]}>
+              {rest.remainingSeconds}
+            </Text>
+          </ProgressRing>
+          <Text style={[styles.restLabel, { color: colors.textSecondary }]}>Rest</Text>
+          <View style={styles.restActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add 15 seconds of rest"
+              onPress={() => rest.extend(15)}
+              hitSlop={spacing.xs}
+              style={({ pressed }) => [
+                styles.restButton,
+                {
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.border,
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[styles.restButtonLabel, { color: colors.text }]}>
+                +15s
               </Text>
-            </ProgressRing>
-            <Text style={[styles.restLabel, { color: colors.textSecondary }]}>Rest</Text>
-            <View style={styles.restActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Add 15 seconds of rest"
-                onPress={() => rest.extend(15)}
-                hitSlop={spacing.xs}
-                style={({ pressed }) => [
-                  styles.restButton,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={[styles.restButtonLabel, { color: colors.text }]}>
-                  +15s
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Skip rest"
-                onPress={rest.skip}
-                hitSlop={spacing.xs}
-                style={({ pressed }) => [
-                  styles.restButton,
-                  {
-                    backgroundColor: colors.accentMuted,
-                    borderColor: colors.accent,
-                  },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text style={[styles.restButtonLabel, { color: colors.accent }]}>
-                  Skip
-                </Text>
-              </Pressable>
-            </View>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Skip rest"
+              onPress={rest.skip}
+              hitSlop={spacing.xs}
+              style={({ pressed }) => [
+                styles.restButton,
+                {
+                  backgroundColor: colors.accentMuted,
+                  borderColor: colors.accent,
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[styles.restButtonLabel, { color: colors.accent }]}>
+                Skip
+              </Text>
+            </Pressable>
           </View>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
 
       <PlateCalculatorSheet
         visible={plateSheetVisible}
@@ -1957,7 +1951,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   topTitle: {
-    flex: 1,
     textAlign: 'center',
     fontSize: fontSizes.headline,
     fontWeight: fontWeights.semibold,
@@ -2335,21 +2328,6 @@ const styles = StyleSheet.create({
     lineHeight: lineHeights.normal,
   },
   /**
-   * The single bottom overlay slot: banner + rest bar, stacked.
-   *
-   * `position: 'absolute'` is the whole layout-shift guarantee — the slot is out
-   * of the set list's flow, so nothing reflows when either child appears. The
-   * `bottom` inset is supplied at the call site (it depends on safe-area insets)
-   * and is applied unconditionally, so the rest bar keeps its coordinates
-   * whether or not the transient banner is showing.
-   */
-  overlayLayer: {
-    position: 'absolute',
-    left: layout.screenPadding,
-    right: layout.screenPadding,
-    gap: spacing.sm,
-  },
-  /**
    * The transient "Hit: …" pill. Sized to its content and centred, so it never
    * spans the full width and never pushes the rest bar around.
    */
@@ -2370,20 +2348,14 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.semibold,
     letterSpacing: 0.2,
   },
-  restBar: {
+  restDock: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: spacing.sm,
     minHeight: REST_BAR_HEIGHT,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    elevation: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   restSeconds: {
     fontSize: fontSizes.caption2,
