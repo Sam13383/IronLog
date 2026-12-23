@@ -26,7 +26,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BodyMap, type BodySide } from '@/components/body';
+import { BodyMap, HeatmapLegend, type BodySide } from '@/components/body';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -841,7 +841,7 @@ export default function SessionDetailScreen() {
           <Text style={[styles.heroDate, { color: colors.textSecondary }]}>
             {`${formatRelativeDay(session.date)} · ${formatShortDate(
               parseISODate(session.date),
-            )} ${parseISODate(session.date).getFullYear()}`}
+            )}, ${parseISODate(session.date).getFullYear()}`}
           </Text>
           <View style={styles.tileRow}>
             <StatTile label="Duration" value={summary.duration} />
@@ -1057,6 +1057,7 @@ export default function SessionDetailScreen() {
                 height={SESSION_BODY_MAP_HEIGHT}
                 animated={false}
               />
+              <HeatmapLegend mode="volume" labels={['Untrained', 'Most worked']} />
 
               {sessionMuscles.rows.length > 0 ? (
                 <View style={styles.muscleList}>

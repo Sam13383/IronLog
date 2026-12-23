@@ -277,7 +277,7 @@ function BodyMapComponent({
           side={side}
           gender={gender}
           scale={scale}
-          border="none"
+          border={theme.colors.borderStrong}
           defaultFill={theme.colors.surfaceSunken}
           hiddenParts={hiddenParts}
           onBodyPartPress={handleBodyPartPress}

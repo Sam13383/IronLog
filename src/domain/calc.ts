@@ -9,6 +9,7 @@
 import { createId } from '@/lib/id';
 import {
   addDays,
+  daysBetween,
   formatShortDate,
   parseISODate,
   startOfDay,
@@ -412,4 +413,221 @@ export function weeklyVolumeSeries(
     });
   }
   return series;
+}
+
+/**
+ * Deterministically derives the all-time best personal record for each
+ * `(exerciseId, type)` pair across the full saved session history.
+ *
+ * Sessions are walked chronologically (oldest first, breaking same-day ties by
+ * `startedAt`) so that `achievedAt`, `sessionId`, and `sourceSetId` always
+ * point to the earliest session that achieved the current best value.
+ */
+export function derivePersonalRecords(
+  sessions: WorkoutSession[],
+  exercises: Exercise[] = [],
+): PersonalRecord[] {
+  if (sessions.length === 0) return [];
+
+  const knownExerciseIds = new Set<string>(exercises.map((exercise) => exercise.id));
+  const chronological = [...sessions].sort((a, b) => {
+    const left = parseISODate(a.date).getTime();
+    const right = parseISODate(b.date).getTime();
+    if (left !== right) return left - right;
+    return (a.startedAt ?? '').localeCompare(b.startedAt ?? '');
+  });
+
+  const bestByKey = new Map<string, PersonalRecord>();
+
+  for (const session of chronological) {
+    const performedIds = new Set<string>();
+    for (const set of session.sets) {
+      if (!isWorkingSet(set)) continue;
+      if (knownExerciseIds.size > 0 && !knownExerciseIds.has(set.exerciseId)) continue;
+      performedIds.add(set.exerciseId);
+    }
+
+    for (const exerciseId of performedIds) {
+      const candidates = prCandidatesForExercise(session.sets, exerciseId);
+      for (const { type, candidate } of candidates) {
+        const key = `${exerciseId}::${type}`;
+        const current = bestByKey.get(key);
+        if (current && candidate.value <= current.value) continue;
+        bestByKey.set(key, {
+          id: `pr:${exerciseId}:${type}:${session.id}`,
+          exerciseId,
+          type,
+          value: candidate.value,
+          achievedAt: session.startedAt || session.date,
+          sourceSetId: candidate.set.id,
+          sessionId: session.id,
+        });
+      }
+    }
+  }
+
+  return [...bestByKey.values()];
+}
+
+/**
+ * Returns the personal records broken by `session` relative to all strictly
+ * earlier sessions in `allSessions`.
+ */
+export function deriveSessionNewPRs(
+  session: WorkoutSession,
+  allSessions: WorkoutSession[],
+  exercises: Exercise[] = [],
+): PersonalRecord[] {
+  const currentTime = parseISODate(session.date).getTime();
+  const earlier = allSessions.filter((candidate) => {
+    if (candidate.id === session.id) return false;
+    const candidateTime = parseISODate(candidate.date).getTime();
+    if (candidateTime !== currentTime) return candidateTime < currentTime;
+    return (candidate.startedAt ?? '').localeCompare(session.startedAt ?? '') < 0;
+  });
+
+  const priorBests = derivePersonalRecords(earlier, exercises);
+  const knownExerciseIds = new Set<string>(exercises.map((exercise) => exercise.id));
+  const performedIds: string[] = [];
+  for (const set of session.sets) {
+    if (!isWorkingSet(set)) continue;
+    if (knownExerciseIds.size > 0 && !knownExerciseIds.has(set.exerciseId)) continue;
+    if (!performedIds.includes(set.exerciseId)) performedIds.push(set.exerciseId);
+  }
+
+  const broken: PersonalRecord[] = [];
+  for (const exerciseId of performedIds) {
+    const candidates = prCandidatesForExercise(session.sets, exerciseId);
+    for (const { type, candidate } of candidates) {
+      const priorBest = bestExistingValue(priorBests, exerciseId, type);
+      if (priorBest !== undefined && candidate.value <= priorBest) continue;
+      broken.push({
+        id: `pr:${exerciseId}:${type}:${session.id}`,
+        exerciseId,
+        type,
+        value: candidate.value,
+        achievedAt: session.startedAt || session.date,
+        sourceSetId: candidate.set.id,
+        sessionId: session.id,
+      });
+    }
+  }
+  return broken;
+}
+
+/**
+ * Compares each exercise of `current` against the most recent strictly earlier
+ * session that actually performed that exercise (rather than only the single
+ * immediately preceding session, which may have been a different split day).
+ */
+export function compareWithExerciseHistory(params: {
+  current: WorkoutSession;
+  previousSessions: WorkoutSession[];
+}): ProgressionComparison[] {
+  const { current, previousSessions } = params;
+  const currentTime = parseISODate(current.date).getTime();
+
+  const strictlyEarlier = previousSessions
+    .filter((candidate) => {
+      if (candidate.id === current.id) return false;
+      const candidateTime = parseISODate(candidate.date).getTime();
+      if (candidateTime !== currentTime) return candidateTime < currentTime;
+      return (candidate.startedAt ?? '').localeCompare(current.startedAt ?? '') < 0;
+    })
+    .sort((a, b) => {
+      const left = parseISODate(a.date).getTime();
+      const right = parseISODate(b.date).getTime();
+      if (left !== right) return right - left;
+      return (b.startedAt ?? '').localeCompare(a.startedAt ?? '');
+    });
+
+  const exerciseIds: string[] = [];
+  for (const set of current.sets) {
+    if (!isWorkingSet(set)) continue;
+    if (!exerciseIds.includes(set.exerciseId)) exerciseIds.push(set.exerciseId);
+  }
+
+  return exerciseIds.map((exerciseId) => {
+    const currentBestSet = bestSetInSession(current, exerciseId);
+    let previousBestSet: ExerciseSet | undefined;
+    for (const prev of strictlyEarlier) {
+      const found = bestSetInSession(prev, exerciseId);
+      if (found) {
+        previousBestSet = found;
+        break;
+      }
+    }
+
+    const currentBest = currentBestSet
+      ? { weightKg: currentBestSet.weightKg, reps: currentBestSet.reps }
+      : undefined;
+    const previousBest = previousBestSet
+      ? { weightKg: previousBestSet.weightKg, reps: previousBestSet.reps }
+      : undefined;
+
+    if (!previousBest || !previousBestSet) {
+      return {
+        exerciseId,
+        currentBest,
+        direction: 'new' as const,
+      };
+    }
+
+    if (!currentBest || !currentBestSet) {
+      return {
+        exerciseId,
+        previousBest,
+        direction: 'down' as const,
+      };
+    }
+
+    const previousOneRm = rawOneRepMax(previousBestSet.weightKg, previousBestSet.reps);
+    const currentOneRm = rawOneRepMax(currentBestSet.weightKg, currentBestSet.reps);
+
+    let direction: 'up' | 'down' | 'same' = 'same';
+    if (currentOneRm > previousOneRm) direction = 'up';
+    else if (currentOneRm < previousOneRm) direction = 'down';
+
+    const deltaPct =
+      previousOneRm > 0 ? round2(((currentOneRm - previousOneRm) / previousOneRm) * 100) : undefined;
+
+    return {
+      exerciseId,
+      previousBest,
+      currentBest,
+      deltaPct,
+      direction,
+    };
+  });
+}
+
+/**
+ * Average number of sessions per week across `rangeDays`.
+ *
+ * - For a finite positive `rangeDays` (e.g. 30, 90, 365): divides the number of
+ *   sessions inside that window by `rangeDays / 7`.
+ * - For `rangeDays <= 0` ("All"): spans from the earliest logged session to
+ *   `now` (inclusive, floored at 7 days / 1 week) so a single week of history
+ *   never inflates above the actual session count.
+ */
+export function averageSessionsPerWeek(
+  sessions: WorkoutSession[],
+  rangeDays: number,
+  now: Date = new Date(),
+): number {
+  if (sessions.length === 0) return 0;
+
+  if (Number.isFinite(rangeDays) && rangeDays > 0) {
+    const count = trainingFrequency(sessions, rangeDays, now);
+    const weeks = rangeDays / 7;
+    return round2(count / weeks);
+  }
+
+  let earliest = startOfDay(parseISODate(sessions[0].date));
+  for (let i = 1; i < sessions.length; i += 1) {
+    const d = startOfDay(parseISODate(sessions[i].date));
+    if (d.getTime() < earliest.getTime()) earliest = d;
+  }
+  const spanDays = Math.max(7, daysBetween(earliest, startOfDay(now)) + 1);
+  return round2(sessions.length / (spanDays / 7));
 }

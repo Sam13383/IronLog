@@ -188,3 +188,102 @@ export function percentOfIntermediate(
   if (!Number.isFinite(intermediate) || intermediate <= 0) return 0;
   return Math.min(250, round((safe / intermediate) * 100, 1));
 }
+
+/** Progress breakdown for a lift's strength standard card. */
+export interface StrengthTierProgress {
+  /** Current achieved tier (1 Beginner … 5 Elite). */
+  tier: StrengthTier;
+  /** Label for the current tier, e.g. `Intermediate`. */
+  tierLabel: string;
+  /** Current e1RM-to-bodyweight ratio, rounded to 2 decimals. */
+  ratio: number;
+  /** Target tier the progress bar measures toward (next tier, or Elite when already Elite, or Beginner when below Beginner). */
+  targetTier: StrengthTier;
+  /** Display label of the target tier, e.g. `Advanced`. */
+  targetTierLabel: string;
+  /** Bodyweight ratio required for `targetTier`, e.g. `1.5`. */
+  targetRatio: number;
+  /**
+   * Percentage of `targetRatio` achieved (0–99.9 while below `targetRatio`,
+   * or 100–250 when already at/above Elite).
+   */
+  percentOfTarget: number;
+  /** Progress bar fill fraction in `0..1`. */
+  barFill: number;
+  /**
+   * Optional marker position in `0..1` showing where the current tier's floor
+   * sits relative to `targetRatio`.
+   */
+  currentTierMarker?: number;
+}
+
+/**
+ * Computes consistent tier, target standard, percentage, and bar fill for a
+ * bodyweight ratio so the badge, headline percentage, caption, and meter all
+ * describe the exact same milestone.
+ */
+export function strengthTierProgress(
+  ratio: number,
+  thresholds: readonly [number, number, number, number, number],
+): StrengthTierProgress {
+  const safe = Number.isFinite(ratio) && ratio > 0 ? ratio : 0;
+  const tier = tierForRatio(safe, thresholds);
+  const tierLabel = TIER_LABELS[tier];
+
+  // Below Beginner threshold: measure progress toward Beginner (thresholds[0]).
+  if (safe < thresholds[0]) {
+    const targetRatio = thresholds[0];
+    const rawPct = targetRatio > 0 ? (safe / targetRatio) * 100 : 0;
+    return {
+      tier,
+      tierLabel,
+      ratio: round(safe, 2),
+      targetTier: 1,
+      targetTierLabel: TIER_LABELS[1],
+      targetRatio,
+      percentOfTarget: Math.min(99.9, round(rawPct, 1)),
+      barFill: targetRatio > 0 ? Math.min(1, safe / targetRatio) : 0,
+    };
+  }
+
+  // Already at Elite (5/5): measure against the Elite threshold (can exceed 100%).
+  if (tier === 5) {
+    const targetRatio = thresholds[4];
+    const rawPct = targetRatio > 0 ? (safe / targetRatio) * 100 : 100;
+    return {
+      tier,
+      tierLabel,
+      ratio: round(safe, 2),
+      targetTier: 5,
+      targetTierLabel: TIER_LABELS[5],
+      targetRatio,
+      percentOfTarget: Math.min(250, round(rawPct, 1)),
+      barFill: 1,
+    };
+  }
+
+  // Tiers 1..4 (at or above current floor, below next tier): measure toward next tier.
+  const currentFloor = thresholds[tier - 1];
+  const nextTier = (tier + 1) as StrengthTier;
+  const targetRatio = thresholds[tier];
+  const rawPct = targetRatio > 0 ? (safe / targetRatio) * 100 : 0;
+  // Never round to 100.0% while still strictly below the next tier threshold.
+  const percentOfTarget = Math.min(99.9, round(rawPct, 1));
+  const barFill = targetRatio > 0 ? Math.min(1, safe / targetRatio) : 0;
+  const currentTierMarker =
+    targetRatio > 0 && currentFloor > 0 && currentFloor < targetRatio
+      ? currentFloor / targetRatio
+      : undefined;
+
+  return {
+    tier,
+    tierLabel,
+    ratio: round(safe, 2),
+    targetTier: nextTier,
+    targetTierLabel: TIER_LABELS[nextTier],
+    targetRatio,
+    percentOfTarget,
+    barFill,
+    ...(currentTierMarker === undefined ? {} : { currentTierMarker }),
+  };
+}

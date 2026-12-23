@@ -1,3 +1,4 @@
+import { ScrollEdgeFade } from '@/components/ui/ScrollEdgeFade';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -360,6 +361,7 @@ export default function ExercisesScreen() {
 
         {/* Muscle group filter ------------------------------------------ */}
         <FadeIn delay={STAGGER_MS * 2}>
+          <View style={styles.chipScrollWrap}>
           <ScrollView
             horizontal
             bounces={false}
@@ -382,7 +384,10 @@ export default function ExercisesScreen() {
             ))}
           </ScrollView>
 
+          <ScrollEdgeFade />
+          </View>
           {/* Equipment filter ------------------------------------------- */}
+          <View style={styles.chipScrollWrap}>
           <ScrollView
             horizontal
             bounces={false}
@@ -404,11 +409,13 @@ export default function ExercisesScreen() {
               />
             ))}
           </ScrollView>
+          <ScrollEdgeFade />
+          </View>
         </FadeIn>
 
         {/* One-time affordance hint ------------------------------------- */}
         <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
-          Long-press a movement to edit or delete.
+          Tap any movement to view history, edit, or log sets.
         </Text>
       </View>
 
@@ -556,6 +563,9 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: fontSizes.body,
     paddingVertical: spacing.sm,
+  },
+  chipScrollWrap: {
+    position: 'relative',
   },
   chipRow: {
     flexDirection: 'row',

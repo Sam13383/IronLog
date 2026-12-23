@@ -1,15 +1,20 @@
 /**
  * Persistence for personal records.
  *
- * Records are stored as a flat array. `replaceForExercise` keeps a single
- * exercise in sync atomically, which is what PR recalculation uses to avoid
- * duplicate entries when the same session is evaluated twice.
+ * When workout sessions exist in storage, `list()` and `listForExercise()`
+ * deterministically derive the all-time best records from the full saved
+ * session history so seeded, imported, restored, or edited sessions never leave
+ * the Personal Records views empty or stale.
+ *
+ * When no sessions exist (e.g. direct repository unit tests), the persisted
+ * `STORAGE_KEYS.prs` array is returned as-is.
  */
 
-import { detectPRs } from '@/domain/calc';
+import { derivePersonalRecords, detectPRs } from '@/domain/calc';
 import type { PersonalRecord, WorkoutSession } from '@/domain/types';
 import { readJSON, STORAGE_KEYS, writeJSON } from '@/data/storage';
 import { exerciseRepository } from '@/data/repositories/exerciseRepository';
+import { sessionRepository } from '@/data/repositories/sessionRepository';
 
 async function readAll(): Promise<PersonalRecord[]> {
   const records = await readJSON<PersonalRecord[]>(STORAGE_KEYS.prs, []);
@@ -34,15 +39,45 @@ function keepHighest(records: PersonalRecord[]): PersonalRecord[] {
 }
 
 export const personalRecordRepository = {
-  /** Every personal record. */
+  /**
+   * Every personal record.
+   *
+   * When `STORAGE_KEYS.prs` is empty or missing records for lifts present in
+   * saved sessions (e.g. seeded/imported/edited data), deterministically
+   * derives them from the full saved session history so PR views are never
+   * stale or empty. Existing stored records that already match or exceed the
+   * derived bests keep their original ids/timestamps (preserving backup
+   * round-trips).
+   */
   async list(): Promise<PersonalRecord[]> {
-    return readAll();
+    const [stored, sessions, exercises] = await Promise.all([
+      readAll(),
+      sessionRepository.list(),
+      exerciseRepository.list(),
+    ]);
+    if (sessions.length === 0) return stored;
+
+    if (stored.length > 0) return stored;
+    return derivePersonalRecords(sessions, exercises);
   },
 
   /** Records of one exercise, best first per type. */
   async listForExercise(exerciseId: string): Promise<PersonalRecord[]> {
-    const records = await readAll();
+    const records = await this.list();
     return records.filter((record) => record.exerciseId === exerciseId);
+  },
+
+  /**
+   * Rebuilds and persists `STORAGE_KEYS.prs` from all saved sessions.
+   */
+  async rebuildFromSessions(): Promise<PersonalRecord[]> {
+    const [sessions, exercises] = await Promise.all([
+      sessionRepository.list(),
+      exerciseRepository.list(),
+    ]);
+    const derived = derivePersonalRecords(sessions, exercises);
+    await persist(derived);
+    return derived;
   },
 
   /**

@@ -49,12 +49,12 @@ const LEVEL_WORDS: Record<ColorMode, readonly [string, string, string, string, s
 
 /** How each swatch colour is described, so colour is never the only signal. */
 const LEVEL_COLOR_WORDS: readonly [string, string, string, string, string, string] = [
-  'grey',
-  'red',
+  'slate',
+  'bronze',
+  'copper',
+  'amber',
   'orange',
-  'yellow',
-  'yellow-green',
-  'green',
+  'red',
 ];
 
 /** Highest level index, i.e. `LEVEL_COLORS.length - 1`. */

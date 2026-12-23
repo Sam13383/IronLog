@@ -402,7 +402,12 @@ const actions: Omit<ActiveWorkoutStore, 'workout' | 'hasContent'> = {
   addExercise(exerciseId) {
     // Creates the session when the store is idle: adding an exercise from the
     // picker with no workout running used to be dropped on the floor.
-    commit(withExerciseBlock(ensureStarted(), exerciseId));
+    const base = ensureStarted();
+    const stamped =
+      base.exercises.length === 0
+        ? { ...base, startedAt: new Date().toISOString() }
+        : base;
+    commit(withExerciseBlock(stamped, exerciseId));
   },
 
   removeExercise(exerciseId) {
@@ -582,15 +587,24 @@ const actions: Omit<ActiveWorkoutStore, 'workout' | 'hasContent'> = {
 
   extendRest(seconds) {
     const delta = safeInt(seconds, 0);
-    if (delta <= 0) return;
+    if (delta === 0) return;
     mutate((workout) => {
       if (!workout.restTimer) return workout;
+      const now = Date.now();
+      const nextEndsAt = workout.restTimer.endsAt + delta * 1000;
+      if (nextEndsAt <= now) {
+        return { ...workout, restTimer: null };
+      }
+      const nextRemaining = Math.ceil((nextEndsAt - now) / 1000);
       return {
         ...workout,
         restTimer: {
           ...workout.restTimer,
-          endsAt: workout.restTimer.endsAt + delta * 1000,
-          durationSeconds: workout.restTimer.durationSeconds + delta,
+          endsAt: nextEndsAt,
+          durationSeconds:
+            delta > 0
+              ? workout.restTimer.durationSeconds + delta
+              : Math.max(workout.restTimer.durationSeconds, nextRemaining),
         },
       };
     });
@@ -615,6 +629,7 @@ const actions: Omit<ActiveWorkoutStore, 'workout' | 'hasContent'> = {
     }));
     mutate((workout) => ({
       ...workout,
+      startedAt: workout.exercises.length === 0 ? new Date().toISOString() : workout.startedAt,
       title: plan.title,
       exercises: draftExercises,
     }));

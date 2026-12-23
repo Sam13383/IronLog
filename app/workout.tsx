@@ -32,7 +32,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CheckIcon, ChevronRightIcon, PlusIcon, RefreshIcon, ScaleIcon, TrashIcon, TrophyIcon, XIcon } from '@/components/icons';
+import { CheckIcon, ChevronRightIcon, PlusIcon, LayersIcon, RefreshIcon, TrashIcon, TrophyIcon, XIcon } from '@/components/icons';
 import { PlateCalculatorSheet } from '@/components/workout/PlateCalculatorSheet';
 import {
   Button,
@@ -124,7 +124,7 @@ const REMOVE_ACTION = [{ name: 'remove', label: 'Remove set' }];
 const CARD_MUSCLE_LABELS_MAX = 4;
 
 /** How many muscle labels the post-set confirmation banner names. */
-const HIT_BANNER_LABELS_MAX = 3;
+const HIT_BANNER_LABELS_MAX = 5;
 
 /**
  * How many distinct trained muscles the header summary line names. Five keeps
@@ -626,17 +626,24 @@ const SetRow = memo(function SetRow({
           </View>
         ) : null}
 
-        <View style={styles.metaSpacer} />
-
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Remove set ${setNumber}`}
           onPress={handleRemove}
-          hitSlop={10}
-          style={({ pressed }) => [styles.auxRemove, pressed && styles.pressed]}
+          hitSlop={8}
+          style={({ pressed }) => [
+            styles.auxPill,
+            {
+              backgroundColor: 'transparent',
+              borderColor: colors.border,
+            },
+            pressed && styles.pressed,
+          ]}
         >
-          <XIcon size={14} color={colors.textMuted} />
+          <TrashIcon size={12} color={colors.textMuted} />
         </Pressable>
+
+        <View style={styles.metaSpacer} />
       </View>
     </Pressable>
   );
@@ -1082,19 +1089,23 @@ export default function WorkoutScreen() {
   // state holds the sampled wall-clock time and is only written from the
   // interval callback (never synchronously from the effect body).
   const startedAt = workout?.startedAt;
+  const hasStartedWorkout = (workout?.exercises.length ?? 0) > 0;
   const [clockMs, setClockMs] = useState(() => Date.now());
 
   useEffect(() => {
-    if (startedAt === undefined) return;
+    if (startedAt === undefined || !hasStartedWorkout) return;
+    const immediate = setTimeout(() => setClockMs(Date.now()), 0);
     const interval = setInterval(() => {
       setClockMs(Date.now());
     }, 1000);
     return () => {
+      clearTimeout(immediate);
       clearInterval(interval);
     };
-  }, [startedAt]);
+  }, [startedAt, hasStartedWorkout]);
 
-  const elapsedSeconds = startedAt === undefined ? 0 : elapsedSince(startedAt, clockMs);
+  const elapsedSeconds =
+    !hasStartedWorkout || startedAt === undefined ? 0 : elapsedSince(startedAt, clockMs);
 
   // ---- Title editing ------------------------------------------------------
   const [editingTitle, setEditingTitle] = useState(false);
@@ -1331,10 +1342,10 @@ export default function WorkoutScreen() {
       const muscles = musclesByExerciseId.get(exerciseId);
       // No library entry yet (still loading, or the exercise was deleted): stay
       // silent rather than guessing. The card's muscle line is the durable cue.
-      if (muscles === undefined || muscles.primarySlugs.length === 0) return;
+      if (muscles === undefined || muscles.allSlugs.length === 0) return;
 
       hitFeedbackId.current += 1;
-      const labels = muscles.primarySlugs.slice(0, HIT_BANNER_LABELS_MAX).map(muscleLabel);
+      const labels = muscles.allSlugs.slice(0, HIT_BANNER_LABELS_MAX).map(muscleLabel);
       setHitFeedback({ id: hitFeedbackId.current, labels });
 
       // Replace, never stack: a second completed set restarts the window.
@@ -1488,12 +1499,31 @@ export default function WorkoutScreen() {
           </Pressable>
         )}
 
-        <Text
-          accessibilityLabel={`Elapsed time ${formatDuration(elapsedSeconds)}`}
-          style={[styles.elapsed, { color: colors.textSecondary }]}
-        >
-          {formatDuration(elapsedSeconds)}
-        </Text>
+        <View style={styles.topBarRight}>
+          <Text
+            accessibilityLabel={`Elapsed time ${formatDuration(elapsedSeconds)}`}
+            style={[styles.elapsed, { color: colors.textSecondary }]}
+          >
+            {formatDuration(elapsedSeconds)}
+          </Text>
+          {hasStartedWorkout ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Finish workout"
+              onPress={handleOpenFinishSheet}
+              hitSlop={spacing.xs}
+              style={({ pressed }) => [
+                styles.finishPill,
+                { backgroundColor: colors.accent },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[styles.finishPillLabel, { color: colors.onAccent }]}>
+                Finish
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       {/*
@@ -1543,7 +1573,7 @@ export default function WorkoutScreen() {
             borderRadius={radius.pill}
             contentStyle={styles.plateButton}
           >
-            <ScaleIcon size={14} color={colors.accent} />
+            <LayersIcon size={14} color={colors.accent} />
             <Text style={[styles.plateButtonText, { color: colors.textSecondary }]}>
               Plates
             </Text>
@@ -1745,13 +1775,36 @@ export default function WorkoutScreen() {
             },
           ]}
         >
-          <ProgressRing size={42} strokeWidth={3.5} progress={restProgress}>
+          <ProgressRing size={44} strokeWidth={3.5} progress={restProgress}>
             <Text style={[styles.restSeconds, { color: colors.text }]}>
-              {rest.remainingSeconds}
+              {`${rest.remainingSeconds}s`}
             </Text>
           </ProgressRing>
-          <Text style={[styles.restLabel, { color: colors.textSecondary }]}>Rest</Text>
+          <View style={styles.restLabelBlock}>
+            <Text style={[styles.restLabel, { color: colors.text }]}>
+              {formatDuration(rest.remainingSeconds)}
+            </Text>
+            <Text style={[styles.restSubLabel, { color: colors.textMuted }]}>Rest</Text>
+          </View>
           <View style={styles.restActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Subtract 15 seconds of rest"
+              onPress={() => rest.extend(-15)}
+              hitSlop={spacing.xs}
+              style={({ pressed }) => [
+                styles.restButton,
+                {
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.border,
+                },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[styles.restButtonLabel, { color: colors.text }]}>
+                -15s
+              </Text>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Add 15 seconds of rest"
@@ -2439,5 +2492,33 @@ const styles = StyleSheet.create({
   },
   glassPressed: {
     transform: [{ scale: 0.96 }],
+  },
+  topBarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  finishPill: {
+    minHeight: 34,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  finishPillLabel: {
+    fontSize: fontSizes.footnote,
+    fontWeight: fontWeights.semibold,
+    letterSpacing: 0.2,
+  },
+  restLabelBlock: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 1,
+  },
+  restSubLabel: {
+    fontSize: fontSizes.caption,
+    fontWeight: fontWeights.medium,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
   },
 });
