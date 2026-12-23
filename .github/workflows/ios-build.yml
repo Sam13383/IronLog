@@ -1,4 +1,4 @@
-﻿name: iOS Build
+name: iOS Build
 
 # Three paths:
 #   1. ios-build    â€” validates the repo on a macOS runner and, when an
@@ -29,6 +29,16 @@ on:
         type: boolean
         required: false
         default: false
+      macos_runner:
+        description: 'macOS runner label for unsigned-ipa'
+        type: choice
+        required: false
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-15
+          - macos-latest
+          - xcode-27
   push:
     tags:
       - 'v*'
@@ -45,7 +55,7 @@ permissions:
 jobs:
   ios-build:
     name: Validate and build (iOS)
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 60
 
     env:
@@ -131,12 +141,12 @@ jobs:
             echo "| Profile | \`${BUILD_PROFILE}\` |"
             echo "| EAS build started | \`${{ steps.eas.outputs.token_available }}\` |"
             echo "| Submit requested | \`${WANT_SUBMIT}\` |"
-            echo "| Runner | \`macos-latest\` |"
+            echo "| Runner | \`ubuntu-latest\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   bundle-check:
     name: Bundle check (iOS, unsigned)
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
@@ -183,7 +193,7 @@ jobs:
   # ---------------------------------------------------------------------------
   unsigned-ipa:
     name: Unsigned IPA (iOS, no account)
-    runs-on: macos-latest
+    runs-on: ${{ inputs.macos_runner || 'macos-26-intel' }}
     timeout-minutes: 60
 
     env:
@@ -332,7 +342,7 @@ jobs:
             echo "| Artifact | \`IronLog-unsigned-ipa\` |"
             echo "| Signed | no â€” sign locally before installing |"
             echo "| Retention | 14 days |"
-            echo "| Runner | \`macos-latest\` |"
+            echo "| Runner | \`${{ inputs.macos_runner || 'macos-26-intel' }}\` |"
             echo ""
             echo "Artifacts expire with the run. Download it, then re-sign with Sideloadly or AltStore."
           } >> "$GITHUB_STEP_SUMMARY"
