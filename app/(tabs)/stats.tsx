@@ -30,7 +30,7 @@ import {
   SegmentedControl,
   StatTile,
 } from '@/components/ui';
-import { trainingFrequency } from '@/domain/calc';
+import { averageSessionsPerWeek } from '@/domain/calc';
 import type { BalanceFlagKey, MuscleBalanceRow } from '@/domain/muscleBalance';
 import {
   MUSCLE_GROUPS,
@@ -171,13 +171,13 @@ function wholeNumber(value: number): string {
 function actionFlagLabel(key: BalanceFlagKey): string | undefined {
   switch (key) {
     case 'under-trained':
-      return 'under-trained';
+      return 'Under-trained';
     case 'weak-and-low-volume':
-      return 'weak for its volume';
+      return 'Weak for its volume';
     case 'side-imbalance':
-      return 'side imbalance';
+      return 'Side imbalance';
     case 'regressing':
-      return 'regressing';
+      return 'Regressing';
     default:
       return undefined;
   }
@@ -284,7 +284,7 @@ export default function StatsScreen() {
 
   // ---- KPI row ------------------------------------------------------------
   const volumeTotal = formatTotalVolume(totalVolume, unit);
-  const perWeek = trainingFrequency(sessions, 7, now).toFixed(1);
+  const perWeek = averageSessionsPerWeek(sessions, activeDays, now).toFixed(1);
 
   // ---- Volume by muscle group --------------------------------------------
   const muscleData = useMemo<BarChartDatum[]>(
@@ -321,7 +321,7 @@ export default function StatsScreen() {
   // The caption follows the touched point and otherwise reports the latest one.
   const captionSource = touchedPoint ?? latestPoint;
   const caption = captionSource
-    ? `${captionSource.label} · ${Math.round(captionSource.y)} ${unit}`
+    ? `${captionSource.label} · ${Math.round(captionSource.y).toLocaleString('en-US')} ${unit}`
     : undefined;
 
   // ---- Training frequency -------------------------------------------------
@@ -439,7 +439,7 @@ export default function StatsScreen() {
             value={String(streakWeeks)}
           />
           <StatTile
-            label="Sessions per week"
+            label={`Sessions / wk (${activeRange.label})`}
             style={styles.kpiTile}
             unit="/ week"
             value={perWeek}
@@ -595,7 +595,7 @@ export default function StatsScreen() {
           <Card>
             <SectionHeader
               title="Training frequency"
-              subtitle={`Average over the last ${FREQUENCY_WEEKS} weeks`}
+              subtitle={`Last ${FREQUENCY_WEEKS} weeks · fixed window`}
             />
             <View style={styles.frequencyRow}>
               <Text
@@ -680,14 +680,14 @@ export default function StatsScreen() {
                   ]}
                 >
                   {trendUp ? (
-                    <ArrowUpIcon size={14} color={colors.success} />
+                    <ArrowUpIcon size={14} color={colors.textSecondary} />
                   ) : (
-                    <ArrowDownIcon size={14} color={colors.danger} />
+                    <ArrowDownIcon size={14} color={colors.textSecondary} />
                   )}
                   <Text
                     style={[
                       styles.trendLabel,
-                      { color: trendUp ? colors.success : colors.danger },
+                      { color: colors.textSecondary },
                     ]}
                   >
                     {`${trendUp ? '+' : '-'}${trendDisplay.toFixed(1)} ${unit}`}

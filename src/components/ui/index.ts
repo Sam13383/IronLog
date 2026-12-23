@@ -42,3 +42,11 @@ export type { FadeInProps } from './FadeIn';
 
 export { Sheet } from './Sheet';
 export type { SheetProps } from './Sheet';
+
+export { GlassSurface } from './GlassSurface';
+export type { GlassSurfaceProps } from './GlassSurface';
+
+export { GlassGroup } from './GlassGroup';
+export type { GlassGroupProps } from './GlassGroup';
+
+export { useReduceTransparency } from './useReduceTransparency';

@@ -241,7 +241,7 @@ export default function DeveloperExportScreen() {
   const byteLength = useMemo(() => utf8ByteLength(document), [document]);
   const sizeLabel = useMemo(() => {
     const kilobytes = byteLength / BYTES_PER_KB;
-    return `${document.length} characters · ~${kilobytes.toFixed(1)} KB`;
+    return `${document.length.toLocaleString('en-US')} characters · ~${kilobytes.toFixed(1)} KB`;
   }, [byteLength, document.length]);
 
   const sections = useMemo(() => {

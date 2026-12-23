@@ -189,16 +189,27 @@ function BarChartComponent({
         style={[styles.labelsRow, { top: TOP_GUTTER + plotHeight + spacing.xs }]}
         pointerEvents="none"
       >
-        {data.map((datum, index) => (
-          <View key={`label-${datum.label}-${index}`} style={styles.labelSlot}>
-            <Text
-              numberOfLines={1}
-              style={[styles.categoryLabel, { color: colors.textMuted }]}
-            >
-              {datum.label}
-            </Text>
-          </View>
-        ))}
+        {data.map((datum, index) => {
+          const compactAxis = slotWidth > 0 && slotWidth < 48 && data.length >= 7;
+          const showLabel =
+            !compactAxis || index % 2 === (data.length - 1) % 2;
+          return (
+            <View key={`label-${datum.label}-${index}`} style={styles.labelSlot}>
+              {showLabel ? (
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.categoryLabel,
+                    compactAxis && styles.categoryLabelCompact,
+                    { color: colors.textMuted },
+                  ]}
+                >
+                  {datum.label}
+                </Text>
+              ) : null}
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -222,6 +233,7 @@ const styles = StyleSheet.create({
   labelSlot: {
     flex: 1,
     alignItems: 'center',
+    paddingHorizontal: 2,
   },
   valueLabel: {
     position: 'absolute',
@@ -235,6 +247,11 @@ const styles = StyleSheet.create({
   categoryLabel: {
     fontSize: fontSizes.caption2,
     fontWeight: fontWeights.medium,
+  },
+  categoryLabelCompact: {
+    fontSize: 10,
+    width: 56,
+    textAlign: 'center',
   },
 });
 

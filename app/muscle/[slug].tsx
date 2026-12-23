@@ -1,3 +1,4 @@
+import { strengthTierProgress, thresholdsFor } from '@/domain/strengthStandards';
 /**
  * Muscle detail.
  *
@@ -136,12 +137,6 @@ const TOP_LEVEL = LEVEL_COLORS.length - 1;
  * instead of renumbering every later section.
  */
 const BALANCE_DELAY_MS = STAGGER_MS * 2 + STAGGER_MS / 2;
-
-/** Full scale of the strength meter: `percentOfIntermediate` is capped at 250. */
-const STRENGTH_PERCENT_MAX = 250;
-
-/** Where 100 % — the intermediate (median) standard — sits on that meter. */
-const STRENGTH_MARKER = 100 / STRENGTH_PERCENT_MAX;
 
 /** Left/right difference at which a paired girth site is called out (§2.6). */
 const SIDE_IMBALANCE_CM = 1.0;
@@ -780,6 +775,16 @@ export default function MuscleDetailScreen() {
   const balanceReady = !balanceLoading;
 
   const strength = balanceRow?.strength;
+  const strengthProgress =
+    strength === undefined
+      ? undefined
+      : strengthTierProgress(
+          strength.ratio,
+          thresholdsFor(
+            strength.liftKey,
+            settings.referenceSex === 'female' ? 'female' : 'male',
+          ),
+        );
   const development = balanceRow?.development;
   const girth = balanceRow?.girth;
 
@@ -874,7 +879,7 @@ export default function MuscleDetailScreen() {
             <View style={styles.heroMetaRow}>
               <View
                 accessible
-                accessibilityLabel={`Level ${level} of ${TOP_LEVEL}`}
+                accessibilityLabel={settings.muscleColorMode === 'recency' ? `Recency level ${level} of ${TOP_LEVEL}` : `7-day volume level ${level} of ${TOP_LEVEL}`}
                 style={[
                   styles.levelBadge,
                   { backgroundColor: LEVEL_COLORS[level] },
@@ -886,7 +891,7 @@ export default function MuscleDetailScreen() {
                     { color: levelBadgeInk(level) },
                   ]}
                 >
-                  {`Level ${level} of ${TOP_LEVEL}`}
+                  {settings.muscleColorMode === 'recency' ? `Recency · L${level}/${TOP_LEVEL}` : `7D Volume · L${level}/${TOP_LEVEL}`}
                 </Text>
               </View>
 
@@ -916,7 +921,7 @@ export default function MuscleDetailScreen() {
               value={daysSince === undefined ? '—' : String(Math.round(daysSince))}
             />
             <StatTile
-              label="Level"
+              label={settings.muscleColorMode === 'recency' ? 'Recency' : '7D level'}
               style={styles.tile}
               unit={`/ ${TOP_LEVEL}`}
               value={String(level)}
@@ -952,6 +957,12 @@ export default function MuscleDetailScreen() {
               {hiddenFlagCount > 0 ? (
                 <Text style={[styles.flagOverflow, { color: colors.textMuted }]}>
                   {`+${hiddenFlagCount}`}
+                </Text>
+              ) : null}
+              {balanceRow &&
+              visibleFlags.some((f) => f.key === 'under-trained' || f.key === 'low-volume') ? (
+                <Text style={[styles.flagContextNote, { color: colors.textMuted }]}>
+                  {`4-wk avg: ${balanceRow.volume.avgWeeklySets.toFixed(1)} sets/wk (target 10–20)`}
                 </Text>
               ) : null}
             </View>
@@ -991,15 +1002,15 @@ export default function MuscleDetailScreen() {
             <View style={styles.section}>
               <SectionHeader title="Strength" />
               <Card>
-                {/* The badge spells the tier out ("Advanced, 4/5"); the colour
+                {/* The badge spells the tier out ("Intermediate · 3/5"); the colour
                     of the pill only repeats it. */}
-                <StrengthTierBadge size="md" showTierNumber tier={strength.tier} />
+                <StrengthTierBadge size="md" showTierNumber tier={strengthProgress!.tier} />
 
                 <Text style={[styles.strengthValue, { color: colors.text }]}>
-                  {`${decimalLabel(strength.percentOfIntermediate)} %`}
+                  {`${decimalLabel(strengthProgress!.percentOfTarget)}%`}
                 </Text>
                 <Text style={[styles.strengthCaption, { color: colors.textMuted }]}>
-                  of the intermediate standard
+                  {`of ${strengthProgress!.targetTierLabel} standard (${strengthProgress!.targetRatio.toFixed(2)}× BW) · Current: ${strengthProgress!.ratio.toFixed(2)}× BW`}
                 </Text>
 
                 <Text style={[styles.strengthLift, { color: colors.textSecondary }]}>
@@ -1009,17 +1020,17 @@ export default function MuscleDetailScreen() {
                 <View style={styles.strengthBar}>
                   <SignalBar
                     accessibilityLabel={`${decimalLabel(
-                      strength.percentOfIntermediate,
-                    )} percent of the intermediate standard for ${strength.liftName}`}
-                    marker={STRENGTH_MARKER}
+                      strengthProgress!.percentOfTarget,
+                    )} percent of the ${strengthProgress!.targetTierLabel} standard for ${strength.liftName}`}
+                    marker={strengthProgress!.currentTierMarker}
                     tone={
-                      strength.tier <= 2
+                      strengthProgress!.tier <= 2
                         ? 'warn'
-                        : strength.tier >= 4
+                        : strengthProgress!.tier >= 4
                           ? 'good'
                           : 'neutral'
                     }
-                    value={Math.min(1, strength.percentOfIntermediate / STRENGTH_PERCENT_MAX)}
+                    value={strengthProgress!.barFill}
                   />
                 </View>
 
@@ -1614,6 +1625,12 @@ const styles = StyleSheet.create({
   sheetText: {
     fontSize: fontSizes.subhead,
     lineHeight: lineHeights.normal,
+    fontWeight: fontWeights.regular,
+  },
+  flagContextNote: {
+    marginTop: spacing.xs,
+    fontSize: fontSizes.caption,
+    lineHeight: lineHeights.tight,
     fontWeight: fontWeights.regular,
   },
   sheetActions: {

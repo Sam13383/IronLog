@@ -28,7 +28,7 @@ import {
 export interface LineChartPoint {
   x: number;
   y: number;
-  /** Optional category label (e.g. a date) shown in the value bubble. */
+  /** Optional category label (e.g. a date) shown on the X-axis and value bubble. */
   label?: string;
 }
 
@@ -36,7 +36,7 @@ export interface LineChartProps {
   data: LineChartPoint[];
   /** Explicit chart width. Defaults to the measured container width. */
   width?: number;
-  /** Chart height in points, excluding the axis label strip. Default `180`. */
+  /** Chart height in points, excluding the X-axis label strip. Default `180`. */
   height?: number;
   /** Line + gradient colour. Defaults to the theme accent. */
   color?: string;
@@ -54,48 +54,130 @@ export interface LineChartProps {
   accessibilityLabel?: string;
 }
 
-const PADDING = { top: 16, right: 12, bottom: 8, left: 40 };
+const PADDING = { top: 16, right: 12, bottom: 10, left: 46 };
 const GRID_LINES = 4;
 
-/** Rounds a raw range up to a "nice" value (1/2/5 × 10^n). */
-function niceCeil(value: number): number {
-  if (!Number.isFinite(value) || value === 0) {
+/** Nice step multipliers on a base-10 grid. */
+const NICE_STEPS = [1, 2, 2.5, 5, 10] as const;
+
+/** Avoids IEEE-754 artefacts like `79.50000000000001`. */
+function roundClean(value: number): number {
+  return Math.round(value * 1e6) / 1e6;
+}
+
+/** Rounds a raw positive tick interval up to a "nice" step (1 / 2 / 2.5 / 5 × 10^n). */
+export function niceStep(rawStep: number): number {
+  if (!Number.isFinite(rawStep) || rawStep <= 0) {
     return 1;
   }
-  const exponent = Math.floor(Math.log10(Math.abs(value)));
+  const exponent = Math.floor(Math.log10(rawStep));
   const magnitude = 10 ** exponent;
-  const normalized = Math.abs(value) / magnitude;
+  const normalized = rawStep / magnitude;
   const stepped =
-    normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
-  return stepped * magnitude;
+    NICE_STEPS.find((candidate) => normalized <= candidate) ?? 10;
+  return roundClean(stepped * magnitude);
 }
 
-interface ChartDomain {
+/** Steps up to the next nice interval when the first pass yields too many grid lines. */
+function nextNiceStep(step: number): number {
+  return niceStep(step * 1.01);
+}
+
+export interface ChartDomain {
   min: number;
   max: number;
-  tickCount: number;
+  step: number;
+  ticks: number[];
 }
 
-function computeDomain(values: number[]): ChartDomain {
+/**
+ * Computes a span-aware Y-axis domain with clean tick intervals so tightly
+ * ranged series (e.g. body weight 79.4–81.2 kg or Bench e1RM 105–116.7 kg)
+ * fill the plot instead of being crushed near the bottom.
+ */
+export function computeDomain(values: number[]): ChartDomain {
   if (values.length === 0) {
-    return { min: 0, max: 1, tickCount: GRID_LINES };
+    return { min: 0, max: 1, step: 0.25, ticks: [0, 0.25, 0.5, 0.75, 1] };
   }
-  let min = Math.min(...values);
-  let max = Math.max(...values);
-  if (min === max) {
-    // Flat series: give the line vertical breathing room so it stays visible.
-    const bump = Math.abs(min) > 0 ? Math.abs(min) * 0.2 : 1;
-    min -= bump;
-    max += bump;
+
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+
+  let paddedMin: number;
+  let paddedMax: number;
+
+  if (rawMin === rawMax) {
+    // Flat series: give balanced vertical breathing room around the value.
+    const bump = Math.abs(rawMin) > 0 ? Math.max(Math.abs(rawMin) * 0.05, 0.5) : 1;
+    paddedMin = rawMin - bump;
+    paddedMax = rawMax + bump;
   } else {
-    const span = max - min;
-    min -= span * 0.15;
-    max += span * 0.15;
+    const span = rawMax - rawMin;
+    const pad = span * 0.12;
+    paddedMin = rawMin - pad;
+    paddedMax = rawMax + pad;
+    // Ground at zero only when data genuinely starts near zero relative to its span.
+    if (rawMin >= 0 && rawMin < span * 0.5) {
+      paddedMin = 0;
+    }
   }
-  if (min > 0 && min < (max - min) * 0.5) {
+
+  let step = niceStep((paddedMax - paddedMin) / GRID_LINES);
+  let min = roundClean(Math.floor(paddedMin / step) * step);
+  let max = roundClean(Math.ceil(paddedMax / step) * step);
+
+  if (rawMin >= 0 && min < 0 && paddedMin >= 0) {
     min = 0;
   }
-  return { min, max: niceCeil(max), tickCount: GRID_LINES };
+  if (min === max) {
+    max = roundClean(min + step);
+  }
+
+  // Keep grid line count compact (at most 5 intervals = 6 lines).
+  let guard = 0;
+  while (Math.round((max - min) / step) > 5 && guard < 4) {
+    step = nextNiceStep(step);
+    min = roundClean(Math.floor(paddedMin / step) * step);
+    if (rawMin >= 0 && min < 0 && paddedMin >= 0) {
+      min = 0;
+    }
+    max = roundClean(Math.ceil(paddedMax / step) * step);
+    guard += 1;
+  }
+
+  const count = Math.max(Math.round((max - min) / step), 1);
+  const ticks = Array.from({ length: count + 1 }, (_, index) =>
+    roundClean(min + step * index),
+  );
+
+  return { min, max: ticks[ticks.length - 1] ?? max, step, ticks };
+}
+
+/** Default concise numeric formatter that preserves 1 decimal for fractional ticks. */
+function defaultTickFormat(value: number, step: number): string {
+  const decimals = step < 1 ? (step < 0.1 ? 2 : 1) : 0;
+  return decimals > 0 ? value.toFixed(decimals) : String(Math.round(value));
+}
+
+/**
+ * Formats all Y-axis ticks using `yFormatter` when provided, but falls back to
+ * decimal precision if a rounding formatter collapses distinct fractional ticks
+ * into duplicate strings (e.g. `80, 80, 81, 81`).
+ */
+export function formatTickLabels(
+  ticks: number[],
+  step: number,
+  yFormatter?: (value: number) => string,
+): string[] {
+  if (!yFormatter) {
+    return ticks.map((tick) => defaultTickFormat(tick, step));
+  }
+  const formatted = ticks.map((tick) => yFormatter(tick));
+  const hasDuplicates = new Set(formatted).size < formatted.length;
+  if (hasDuplicates && step < 1) {
+    return ticks.map((tick) => defaultTickFormat(tick, step));
+  }
+  return formatted;
 }
 
 /**
@@ -134,7 +216,7 @@ function buildSmoothPath(points: { x: number; y: number }[]): string {
   return d;
 }
 
-/** Lightweight line chart with a gradient area fill and touch inspection. */
+/** Lightweight line chart with span-based Y-axis ticks, X-axis labels, and touch inspection. */
 function LineChartComponent({
   data,
   width: widthProp,
@@ -150,7 +232,6 @@ function LineChartComponent({
   const theme = useTheme();
   const { colors } = theme;
   const lineColor = color ?? colors.accent;
-  const formatY = yFormatter ?? ((value: number) => String(Math.round(value)));
 
   const [measuredWidth, setMeasuredWidth] = useState(0);
   const [touchIndex, setTouchIndex] = useState<number | null>(null);
@@ -171,6 +252,13 @@ function LineChartComponent({
   const domain = useMemo(
     () => computeDomain(data.map((point) => point.y)),
     [data],
+  );
+
+  const formatBubbleY = useMemo(
+    () =>
+      yFormatter ??
+      ((value: number) => defaultTickFormat(value, domain.step)),
+    [yFormatter, domain.step],
   );
 
   const plotWidth = Math.max(width - PADDING.left - PADDING.right, 1);
@@ -207,13 +295,28 @@ function LineChartComponent({
   }, [linePath, points, plotHeight]);
 
   const gridLines = useMemo(() => {
-    const steps = Math.max(domain.tickCount, 1);
-    return Array.from({ length: steps + 1 }, (_, index) => {
-      const value = domain.min + ((domain.max - domain.min) * index) / steps;
-      const y = PADDING.top + (1 - (value - domain.min) / (domain.max - domain.min || 1)) * plotHeight;
-      return { value, y };
+    const yRange = domain.max - domain.min || 1;
+    const labels = formatTickLabels(domain.ticks, domain.step, yFormatter);
+    return domain.ticks.map((value, index) => {
+      const y = PADDING.top + (1 - (value - domain.min) / yRange) * plotHeight;
+      return { value, y, label: labels[index] ?? '' };
     });
-  }, [domain, plotHeight]);
+  }, [domain, plotHeight, yFormatter]);
+
+  const xAxisLabels = useMemo(() => {
+    if (data.length === 0) {
+      return null;
+    }
+    const first = data[0]?.label;
+    const last = data[data.length - 1]?.label;
+    if (!first && !last) {
+      return null;
+    }
+    const midIdx = data.length >= 3 ? Math.floor((data.length - 1) / 2) : -1;
+    const midRaw = midIdx > 0 && midIdx < data.length - 1 ? data[midIdx]?.label : undefined;
+    const mid = midRaw && midRaw !== first && midRaw !== last ? midRaw : undefined;
+    return { first: first ?? '', mid, last: last ?? '' };
+  }, [data]);
 
   const handleTouch = (locationX: number) => {
     if (points.length === 0) {
@@ -251,7 +354,7 @@ function LineChartComponent({
         </Text>
         {only ? (
           <Text style={[styles.placeholderValue, { color: colors.text }]}>
-            {formatY(only.y)}
+            {formatBubbleY(only.y)}
           </Text>
         ) : null}
       </View>
@@ -263,14 +366,13 @@ function LineChartComponent({
   const activeDatum =
     typeof activeIndex === 'number' ? data[activeIndex] : undefined;
 
-  // Keep the bubble inside the plot and above the highlighted point.
   const bubbleWidth = 88;
   const bubbleLeft = activePoint
     ? Math.min(
-        Math.max(activePoint.x - bubbleWidth / 2, 0),
-        Math.max(width - bubbleWidth, 0),
+        Math.max(activePoint.x - bubbleWidth / 2, PADDING.left),
+        Math.max(width - bubbleWidth, PADDING.left),
       )
-    : 0;
+    : PADDING.left;
   const bubbleTop = activePoint ? Math.max(activePoint.y - 46, 0) : 0;
 
   return (
@@ -283,94 +385,133 @@ function LineChartComponent({
         }
         onTouchStart={(event) => handleTouch(event.nativeEvent.locationX)}
         onTouchMove={(event) => handleTouch(event.nativeEvent.locationX)}
-        style={{ height }}
+        style={[styles.plotWrap, { height }]}
       >
         {width > 0 ? (
-          <Svg width={width} height={height} accessible={false}>
-            <Defs>
-              <LinearGradient
-                id={gradientId}
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="1"
-              >
-                <Stop offset="0" stopColor={lineColor} stopOpacity={0.28} />
-                <Stop offset="1" stopColor={lineColor} stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
+          <>
+            <Svg width={width} height={height} accessible={false}>
+              <Defs>
+                <LinearGradient
+                  id={gradientId}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <Stop offset="0" stopColor={lineColor} stopOpacity={0.28} />
+                  <Stop offset="1" stopColor={lineColor} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
 
-            {gridLines.map((line) => (
-              <Line
-                key={`grid-${line.y}`}
-                x1={PADDING.left}
-                y1={line.y}
-                x2={width - PADDING.right}
-                y2={line.y}
-                stroke={colors.border}
-                strokeWidth={1}
-                opacity={0.8}
-              />
-            ))}
-
-            {showArea && areaPath ? (
-              <Path d={areaPath} fill={`url(#${gradientId})`} />
-            ) : null}
-
-            <Path
-              d={linePath}
-              stroke={lineColor}
-              strokeWidth={2.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
-
-            {activePoint ? (
-              <G>
+              {gridLines.map((line) => (
                 <Line
-                  x1={activePoint.x}
-                  y1={PADDING.top}
-                  x2={activePoint.x}
-                  y2={PADDING.top + plotHeight}
-                  stroke={colors.borderStrong}
+                  key={`grid-${line.value}`}
+                  x1={PADDING.left}
+                  y1={line.y}
+                  x2={width - PADDING.right}
+                  y2={line.y}
+                  stroke={colors.border}
                   strokeWidth={1}
-                  strokeDasharray={[3, 4]}
+                  opacity={0.75}
                 />
-              </G>
-            ) : null}
+              ))}
 
-            {showDots
-              ? points.map((point, index) => (
-                  <Circle
-                    key={`dot-${data[index]?.x ?? index}`}
-                    cx={point.x}
-                    cy={point.y}
-                    r={index === activeIndex ? 5 : 3}
-                    fill={index === activeIndex ? lineColor : colors.surface}
-                    stroke={lineColor}
-                    strokeWidth={index === activeIndex ? 0 : 1.5}
+              {showArea && areaPath ? (
+                <Path d={areaPath} fill={`url(#${gradientId})`} />
+              ) : null}
+
+              <Path
+                d={linePath}
+                stroke={lineColor}
+                strokeWidth={2.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+              />
+
+              {activePoint ? (
+                <G>
+                  <Line
+                    x1={activePoint.x}
+                    y1={PADDING.top}
+                    x2={activePoint.x}
+                    y2={PADDING.top + plotHeight}
+                    stroke={colors.borderStrong}
+                    strokeWidth={1}
+                    strokeDasharray={[3, 4]}
                   />
-                ))
-              : null}
-          </Svg>
+                </G>
+              ) : null}
+
+              {showDots
+                ? points.map((point, index) => (
+                    <Circle
+                      key={`dot-${data[index]?.x ?? index}`}
+                      cx={point.x}
+                      cy={point.y}
+                      r={index === activeIndex ? 5 : 3}
+                      fill={index === activeIndex ? lineColor : colors.surface}
+                      stroke={lineColor}
+                      strokeWidth={index === activeIndex ? 0 : 1.5}
+                    />
+                  ))
+                : null}
+            </Svg>
+
+            {/* Right-aligned Y-axis tick labels inside the left gutter */}
+            <View style={styles.yAxisLayer} pointerEvents="none">
+              {gridLines.map((line) => (
+                <Text
+                  key={`ytick-${line.value}`}
+                  numberOfLines={1}
+                  style={[
+                    styles.yTickLabel,
+                    {
+                      color: colors.textMuted,
+                      top: line.y - 7,
+                    },
+                  ]}
+                >
+                  {line.label}
+                </Text>
+              ))}
+            </View>
+          </>
         ) : null}
       </View>
 
-      <View style={styles.axisRow} pointerEvents="none">
-        <Text style={[styles.axisLabel, { color: colors.textMuted }]}>
-          {formatY(domain.min)}
-        </Text>
-        <Text
-          style={[
-            styles.axisLabel,
-            styles.axisLabelRight,
-            { color: colors.textMuted },
-          ]}
-        >
-          {formatY(domain.max)}
-        </Text>
-      </View>
+      {xAxisLabels ? (
+        <View style={styles.axisRow} pointerEvents="none">
+          <Text
+            numberOfLines={1}
+            style={[styles.axisLabel, { color: colors.textMuted }]}
+          >
+            {xAxisLabels.first}
+          </Text>
+          {xAxisLabels.mid && width >= 220 ? (
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.axisLabel,
+                styles.axisLabelCenter,
+                { color: colors.textMuted },
+              ]}
+            >
+              {xAxisLabels.mid}
+            </Text>
+          ) : null}
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.axisLabel,
+              styles.axisLabelRight,
+              { color: colors.textMuted },
+            ]}
+          >
+            {xAxisLabels.last}
+          </Text>
+        </View>
+      ) : null}
 
       {activePoint && activeDatum ? (
         <View
@@ -386,7 +527,7 @@ function LineChartComponent({
           ]}
         >
           <Text style={[styles.bubbleValue, { color: colors.text }]}>
-            {formatY(activeDatum.y)}
+            {formatBubbleY(activeDatum.y)}
           </Text>
           {activeDatum.label ? (
             <Text style={[styles.bubbleLabel, { color: colors.textMuted }]}>
@@ -400,6 +541,27 @@ function LineChartComponent({
 }
 
 const styles = StyleSheet.create({
+  plotWrap: {
+    position: 'relative',
+  },
+  yAxisLayer: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: PADDING.left - 8,
+  },
+  yTickLabel: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    textAlign: 'right',
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: fontWeights.medium,
+    fontFamily: fontFamily.mono,
+    ...tabularNums,
+  },
   placeholder: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -420,14 +582,18 @@ const styles = StyleSheet.create({
   axisRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     marginTop: spacing.xs,
     paddingLeft: PADDING.left,
     paddingRight: PADDING.right,
   },
   axisLabel: {
-    fontSize: fontSizes.caption2,
+    fontSize: 10,
     fontWeight: fontWeights.medium,
     ...tabularNums,
+  },
+  axisLabelCenter: {
+    textAlign: 'center',
   },
   axisLabelRight: {
     textAlign: 'right',

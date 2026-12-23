@@ -9,10 +9,9 @@
  *
  * Two scoring modes share one 6-step palette:
  *  - `volume`  — how much work a muscle received in the last 7 days.
- *                Grey → green: green means *well trained*.
+ *                Cool slate → warm ember red: warmer means more sets this week.
  *  - `recency` — how long ago a muscle was last trained.
- *                The same palette is logically inverted: green means *fresh*,
- *                red/grey means neglected.
+ *                Cool slate → warm ember red: warmer means trained more recently.
  */
 
 import type { Exercise, WorkoutSession } from '@/domain/types';
@@ -88,14 +87,13 @@ export function activityScore(weightedSets: number): number {
 }
 
 /**
- * The 6-step palette, index = level, grey → green.
+ * The 6-step Forged Iron & Ember heatmap palette, index = level (cool slate → hot red).
  *
- * `['#3F3F46','#EF4444','#F97316','#EAB308','#84CC16','#22C55E']`
- * i.e. neutral grey, red, orange, yellow, yellow-green, green. In `volume`
- * mode green means "much trained" and red means "barely trained"; `recency`
- * mode reuses the same colours with inverted meaning (green = trained
- * recently). DO NOT reorder — `MuscleActivity.intensity` is the 1-based index
- * into this array, which is exactly what the SVG library expects.
+ * `['#334155','#7C4A2D','#C26D1F','#F59E0B','#F97316','#EF4444']`
+ * i.e. slate, bronze, copper, amber, ember orange, hot red. In `volume` mode
+ * warmer/red means more sets this week; in `recency` mode warmer/red means
+ * trained more recently (today/yesterday). DO NOT reorder — `MuscleActivity.intensity`
+ * is the 1-based index into this array.
  */
 export const LEVEL_COLORS: readonly [string, string, string, string, string, string] = [
   '#334155',

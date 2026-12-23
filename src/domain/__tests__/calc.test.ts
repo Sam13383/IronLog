@@ -12,6 +12,10 @@ import {
   sessionWorkingSetCount,
   setVolume,
   trainingFrequency,
+  averageSessionsPerWeek,
+  compareWithExerciseHistory,
+  derivePersonalRecords,
+  deriveSessionNewPRs,
   weeklyVolumeSeries,
 } from '@/domain/calc';
 import type { Exercise, ExerciseSet, PersonalRecord, WorkoutSession } from '@/domain/types';
@@ -715,5 +719,181 @@ describe('weeklyVolumeSeries', () => {
     weeklyVolumeSeries(sessions, 2, NOW);
     expect(sessions[0].sets[0].reps).toBe(10);
     expect(sessions[0].sets[0].weightKg).toBe(50);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// averageSessionsPerWeek
+// ---------------------------------------------------------------------------
+
+describe('averageSessionsPerWeek', () => {
+  const NOW = new Date(2026, 11, 23, 12, 0, 0); // Dec 23, 2026
+
+  it('returns 0 when there are no sessions', () => {
+    expect(averageSessionsPerWeek([], 90, NOW)).toBe(0);
+    expect(averageSessionsPerWeek([], Number.POSITIVE_INFINITY, NOW)).toBe(0);
+  });
+
+  it('divides in-range session count by rangeDays / 7 for fixed ranges', () => {
+    const sessions = [
+      makeSession({ date: '2026-12-23' }),
+      makeSession({ date: '2026-12-20' }),
+      makeSession({ date: '2026-12-16' }),
+      makeSession({ date: '2026-12-13' }),
+      makeSession({ date: '2026-12-09' }),
+      makeSession({ date: '2026-12-06' }),
+      makeSession({ date: '2026-12-02' }),
+      makeSession({ date: '2026-11-29' }),
+      makeSession({ date: '2026-11-26' }),
+    ];
+    expect(averageSessionsPerWeek(sessions, 90, NOW)).toBe(0.7);
+    expect(averageSessionsPerWeek(sessions, 56, NOW)).toBe(1.13);
+    expect(averageSessionsPerWeek(sessions, 30, NOW)).toBe(2.1);
+  });
+
+  it('uses earliest-session-to-now span (minimum 7 days) for All-time range', () => {
+    const sessions = [
+      makeSession({ date: '2026-12-23' }),
+      makeSession({ date: '2026-12-16' }),
+      makeSession({ date: '2026-12-09' }),
+      makeSession({ date: '2026-12-02' }),
+      makeSession({ date: '2026-11-26' }),
+    ];
+    expect(averageSessionsPerWeek(sessions, Number.POSITIVE_INFINITY, NOW)).toBe(1.25);
+  });
+
+  it('clamps single-day all-time span to at least 7 days', () => {
+    const sessions = [makeSession({ date: '2026-12-23' })];
+    expect(averageSessionsPerWeek(sessions, Number.POSITIVE_INFINITY, NOW)).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// derivePersonalRecords & deriveSessionNewPRs
+// ---------------------------------------------------------------------------
+
+describe('derivePersonalRecords', () => {
+  it('returns an empty list for empty history', () => {
+    expect(derivePersonalRecords([])).toEqual([]);
+  });
+
+  it('deterministically derives all-time best PRs in chronological order', () => {
+    const s1 = makeSession({
+      id: 'sess-1',
+      date: '2026-11-26',
+      startedAt: '2026-11-26T08:00:00Z',
+      sets: [
+        makeSet({ id: 'set-1', exerciseId: 'ex-bench', weightKg: 90, reps: 5 }),
+        makeSet({ id: 'set-w', exerciseId: 'ex-bench', weightKg: 140, reps: 5, isWarmup: true }),
+      ],
+    });
+    const s2 = makeSession({
+      id: 'sess-2',
+      date: '2026-12-10',
+      startedAt: '2026-12-10T08:00:00Z',
+      sets: [
+        makeSet({ id: 'set-2', exerciseId: 'ex-bench', weightKg: 100, reps: 5 }),
+      ],
+    });
+    const s3 = makeSession({
+      id: 'sess-3',
+      date: '2026-12-23',
+      startedAt: '2026-12-23T08:00:00Z',
+      sets: [
+        makeSet({ id: 'set-3', exerciseId: 'ex-bench', weightKg: 100, reps: 5 }),
+        makeSet({ id: 'set-4', exerciseId: 'ex-bench', weightKg: 80, reps: 10 }),
+      ],
+    });
+
+    const prs = derivePersonalRecords([s3, s1, s2]);
+    const byType = Object.fromEntries(prs.map((pr) => [pr.type, pr]));
+
+    expect(byType.estimated1RM.value).toBeCloseTo(116.67, 1);
+    expect(byType.estimated1RM.sessionId).toBe('sess-2');
+    expect(byType.maxWeight.value).toBe(100);
+    expect(byType.maxWeight.sessionId).toBe('sess-2');
+    expect(byType.maxVolume.value).toBe(800);
+    expect(byType.maxVolume.sessionId).toBe('sess-3');
+  });
+});
+
+describe('deriveSessionNewPRs', () => {
+  it('detects only records strictly beaten compared to earlier sessions', () => {
+    const s1 = makeSession({
+      id: 'sess-1',
+      date: '2026-12-01',
+      startedAt: '2026-12-01T08:00:00Z',
+      sets: [makeSet({ id: 'a', exerciseId: 'ex-bench', weightKg: 95, reps: 5 })],
+    });
+    const s2 = makeSession({
+      id: 'sess-2',
+      date: '2026-12-10',
+      startedAt: '2026-12-10T08:00:00Z',
+      sets: [makeSet({ id: 'b', exerciseId: 'ex-bench', weightKg: 100, reps: 5 })],
+    });
+    const s3 = makeSession({
+      id: 'sess-3',
+      date: '2026-12-23',
+      startedAt: '2026-12-23T08:00:00Z',
+      sets: [
+        makeSet({ id: 'c1', exerciseId: 'ex-bench', weightKg: 100, reps: 5 }),
+        makeSet({ id: 'c2', exerciseId: 'ex-bench', weightKg: 80, reps: 10 }),
+      ],
+    });
+
+    const broken = deriveSessionNewPRs(s3, [s1, s2, s3]);
+    const types = broken.map((pr) => pr.type).sort();
+    expect(types).toEqual(['maxReps', 'maxVolume']);
+    expect(broken.find((pr) => pr.type === 'maxVolume')?.value).toBe(800);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// compareWithExerciseHistory
+// ---------------------------------------------------------------------------
+
+describe('compareWithExerciseHistory', () => {
+  it('finds the most recent strictly earlier session per exercise and excludes itself', () => {
+    const olderPush = makeSession({
+      id: 'sess-push-old',
+      date: '2026-12-10',
+      startedAt: '2026-12-10T08:00:00Z',
+      sets: [
+        makeSet({ exerciseId: 'ex-bench', weightKg: 95, reps: 5 }),
+        makeSet({ exerciseId: 'ex-ohp', weightKg: 60, reps: 5 }),
+      ],
+    });
+    const pullBetween = makeSession({
+      id: 'sess-pull',
+      date: '2026-12-18',
+      startedAt: '2026-12-18T08:00:00Z',
+      sets: [makeSet({ exerciseId: 'ex-row', weightKg: 80, reps: 8 })],
+    });
+    const todayPush = makeSession({
+      id: 'sess-push-today',
+      date: '2026-12-23',
+      startedAt: '2026-12-23T08:00:00Z',
+      sets: [
+        makeSet({ exerciseId: 'ex-bench', weightKg: 100, reps: 5 }),
+        makeSet({ exerciseId: 'ex-ohp', weightKg: 62.5, reps: 5 }),
+        makeSet({ exerciseId: 'ex-dip', weightKg: 20, reps: 10 }),
+      ],
+    });
+
+    const result = compareWithExerciseHistory({
+      current: todayPush,
+      previousSessions: [todayPush, pullBetween, olderPush],
+    });
+
+    const byEx = Object.fromEntries(result.map((c) => [c.exerciseId, c]));
+    expect(byEx['ex-bench'].previousBest).toEqual({ weightKg: 95, reps: 5 });
+    expect(byEx['ex-bench'].currentBest).toEqual({ weightKg: 100, reps: 5 });
+    expect(byEx['ex-bench'].direction).toBe('up');
+
+    expect(byEx['ex-ohp'].previousBest).toEqual({ weightKg: 60, reps: 5 });
+    expect(byEx['ex-ohp'].direction).toBe('up');
+
+    expect(byEx['ex-dip'].previousBest).toBeUndefined();
+    expect(byEx['ex-dip'].direction).toBe('new');
   });
 });

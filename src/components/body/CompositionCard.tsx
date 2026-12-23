@@ -186,7 +186,7 @@ function CompositionCardComponent({
       : `FFMI not available, ${NO_WEIGHT_CAPTION.toLowerCase()}`;
 
   const leanMass = composition?.leanMassKg;
-  const leanText = leanMass === undefined ? MISSING_VALUE : formatWeightWithUnit(leanMass, unit, 1);
+  const leanText = leanMass === undefined ? MISSING_VALUE : formatWeightWithUnit(leanMass, unit, 1).replace(' ', '\u2009');
   const weightText =
     weightKg === undefined ? undefined : formatWeightWithUnit(weightKg, unit, 1);
   // Without lean mass the context line is just the body weight it would be

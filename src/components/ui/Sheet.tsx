@@ -64,7 +64,7 @@ function SheetComponent({
       allowSwipeDismissal
     >
       <View
-        style={[styles.root, { backgroundColor: theme.colors.bg }]}
+        style={[styles.root, { backgroundColor: theme.colors.surface }]}
         accessibilityViewIsModal
       >
         <View style={styles.handleContainer} accessible={false}>

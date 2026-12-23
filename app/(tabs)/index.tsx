@@ -74,6 +74,8 @@ import {
   Divider,
   EmptyState,
   FadeIn,
+  GlassGroup,
+  GlassSurface,
   ListRow,
   Screen,
   SectionHeader,
@@ -134,7 +136,7 @@ const PR_TILE_WIDTH = 150;
 /** How many personal records the showcase lists. */
 const PR_TILE_COUNT = 5;
 /** Height of the anatomy figure; the map is the point of this screen. */
-const BODY_MAP_HEIGHT = 340;
+const BODY_MAP_HEIGHT = 296;
 /** How long the inline "Saved" confirmation on the weight input stays visible. */
 const SAVED_VISIBLE_MS = 2000;
 
@@ -388,8 +390,8 @@ const NeglectedSection = memo(function NeglectedSection({
       */}
       <Text style={[styles.sectionNote, { color: theme.colors.textMuted }]}>
         {mode === 'recency'
-          ? 'Colour shows time since training. Tag any group to see its history.'
-          : 'Colour shows weekly volume. Tag any group to see its history.'}
+          ? 'Color shows time since training. Tap any group to see its history.'
+          : 'Color shows weekly volume. Tap any group to see its history.'}
       </Text>
     </View>
   );
@@ -607,20 +609,19 @@ const BodyWeightSection = memo(function BodyWeightSection({
               style={[
                 styles.trendChip,
                 {
-                  backgroundColor:
-                    trendKg > 0 ? colors.successMuted : colors.dangerMuted,
+                  backgroundColor: colors.surfaceElevated,
                 },
               ]}
             >
               {trendKg > 0 ? (
-                <ArrowUpIcon size={14} color={colors.success} />
+                <ArrowUpIcon size={14} color={colors.textSecondary} />
               ) : (
-                <ArrowDownIcon size={14} color={colors.danger} />
+                <ArrowDownIcon size={14} color={colors.textSecondary} />
               )}
               <Text
                 style={[
                   styles.trendLabel,
-                  { color: trendKg > 0 ? colors.success : colors.danger },
+                  { color: colors.textSecondary },
                 ]}
               >
                 {formatWeightWithUnit(Math.abs(trendKg), unit, 1)}
@@ -804,20 +805,19 @@ const BodyWeightInputSection = memo(function BodyWeightInputSection({
               style={[
                 styles.trendChip,
                 {
-                  backgroundColor:
-                    trendKg > 0 ? colors.successMuted : colors.dangerMuted,
+                  backgroundColor: colors.surfaceElevated,
                 },
               ]}
             >
               {trendKg > 0 ? (
-                <ArrowUpIcon size={14} color={colors.success} />
+                <ArrowUpIcon size={14} color={colors.textSecondary} />
               ) : (
-                <ArrowDownIcon size={14} color={colors.danger} />
+                <ArrowDownIcon size={14} color={colors.textSecondary} />
               )}
               <Text
                 style={[
                   styles.trendLabel,
-                  { color: trendKg > 0 ? colors.success : colors.danger },
+                  { color: colors.textSecondary },
                 ]}
               >
                 {formatWeightWithUnit(Math.abs(trendKg), unit, 1)}
@@ -890,7 +890,7 @@ const ColorModeSection = memo(function ColorModeSection({
 
   return (
     <View style={styles.section}>
-      <SectionHeader title="Colour mode" />
+      <SectionHeader title="Color mode" />
       <SegmentedControl
         options={COLOR_MODE_OPTIONS}
         value={value}
@@ -1089,58 +1089,57 @@ export default function HomeScreen() {
       }
     >
       {/* 1. Header ------------------------------------------------------- */}
-      <FadeIn>
-        <View style={styles.header}>
-          <View style={styles.headerTextColumn}>
-            <View style={styles.wordmarkRow}>
-              <Text style={[styles.wordmark, { color: theme.colors.textMuted }]}>
-                IRONLOG
-              </Text>
-              <View
-                accessible={false}
-                style={[styles.accentDot, { backgroundColor: theme.colors.accent }]}
-              />
-            </View>
-            <Text style={[styles.headerDate, { color: theme.colors.textSecondary }]}>
-              {formatShortDate(now)}
+      <View style={styles.header}>
+        <FadeIn style={styles.headerTextColumn}>
+          <View style={styles.wordmarkRow}>
+            <Text style={[styles.wordmark, { color: theme.colors.textMuted }]}>
+              IRONLOG
             </Text>
+
           </View>
-          <View style={styles.headerActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add exercise"
-              onPress={openQuickAdd}
-              style={({ pressed }) => [
-                styles.headerStartPill,
-                {
-                  backgroundColor: theme.colors.accent,
-                },
-                pressed && styles.pressed,
-              ]}
+          <Text style={[styles.headerDate, { color: theme.colors.textSecondary }]}>
+            {formatShortDate(now)}
+          </Text>
+        </FadeIn>
+        <GlassGroup spacing={spacing.sm} style={styles.headerActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add exercise"
+            onPress={openQuickAdd}
+            style={({ pressed }) => [pressed && styles.glassPressed]}
+          >
+            <GlassSurface
+              styleVariant="regular"
+              tintColor={theme.colors.accent}
+              interactive
+              elevated
+              borderRadius={radius.pill}
+              contentStyle={styles.headerStartPill}
             >
               <PlusIcon size={15} color={theme.colors.onAccent} strokeWidth={2.4} />
               <Text style={[styles.headerStartText, { color: theme.colors.onAccent }]}>
                 Add
               </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Settings"
-              onPress={openSettings}
-              style={({ pressed }) => [
-                styles.headerAction,
-                {
-                  backgroundColor: theme.colors.surfaceElevated,
-                  borderColor: theme.colors.border,
-                },
-                pressed && styles.pressed,
-              ]}
+            </GlassSurface>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            onPress={openSettings}
+            style={({ pressed }) => [pressed && styles.glassPressed]}
+          >
+            <GlassSurface
+              styleVariant="regular"
+              interactive
+              elevated
+              borderRadius={radius.pill}
+              contentStyle={styles.headerAction}
             >
               <SettingsIcon size={20} color={theme.colors.textSecondary} />
-            </Pressable>
-          </View>
-        </View>
-      </FadeIn>
+            </GlassSurface>
+          </Pressable>
+        </GlassGroup>
+      </View>
 
       {/* 2. Active workout banner --------------------------------------- */}
       {/*
@@ -1319,14 +1318,14 @@ const styles = StyleSheet.create({
     // verifiably 44x44 from the style sheet alone.
     width: minTouchTarget,
     height: minTouchTarget,
-    borderRadius: radius.pill,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: spacing.md,
   },
   pressed: {
     opacity: 0.6,
+  },
+  glassPressed: {
+    transform: [{ scale: 0.96 }],
   },
   activeCard: {
     marginBottom: layout.sectionGap,
