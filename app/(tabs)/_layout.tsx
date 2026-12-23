@@ -1,6 +1,5 @@
-import { BlurView } from 'expo-blur';
 import { Tabs } from 'expo-router';
-import { Platform, StyleSheet, View, type ColorValue } from 'react-native';
+import { StyleSheet, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -10,6 +9,7 @@ import {
   SettingsIcon,
   TargetIcon,
 } from '@/components/icons';
+import { GlassSurface } from '@/components/ui';
 import { fontWeights, layout, useTheme } from '@/theme';
 
 /** Height reserved for the icon + label row above the safe-area inset. */
@@ -47,26 +47,14 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.colors.accent,
         tabBarInactiveTintColor: theme.colors.textMuted,
-        tabBarBackground: () =>
-          Platform.OS === 'ios' ? (
-            <BlurView
-              intensity={80}
-              tint={theme.mode === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
-              style={StyleSheet.absoluteFill}
-            />
-          ) : (
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  backgroundColor:
-                    theme.mode === 'dark'
-                      ? 'rgba(19, 24, 34, 0.92)'
-                      : 'rgba(255, 255, 255, 0.94)',
-                },
-              ]}
-            />
-          ),
+        tabBarBackground: () => (
+          <GlassSurface
+            styleVariant="regular"
+            elevated
+            bordered={false}
+            style={StyleSheet.absoluteFill}
+          />
+        ),
         tabBarStyle: {
           backgroundColor: 'transparent',
           borderTopColor: theme.colors.border,

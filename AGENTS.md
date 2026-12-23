@@ -39,3 +39,12 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## UI & Liquid Glass Design
+
+- Follow the repository skill at `.agents/skills/liquid-glass-design/SKILL.md` (adapted from `affaan-m/ecc#liquid-glass-design`) for iOS 26 Liquid Glass patterns.
+- **Always use `GlassSurface` and `GlassGroup` from `@/components/ui`** instead of raw `GlassView` / `GlassContainer` from `expo-glass-effect`. They gate native iOS 26 glass behind `Platform.OS === 'ios'`, `isLiquidGlassAvailable()`, `isGlassEffectAPIAvailable()`, and `AccessibilityInfo.isReduceTransparencyEnabled()`, with tuned `BlurView` + Forged Iron & Ember fallbacks for older iOS, Android, and web.
+- **Palette (Forged Iron & Ember):** Dark `#0B0E14` / `#131822` / `#1B2230` with `#F97316` accent; Light `#F7F8FA` / `#FFFFFF` with `#C2410C` accent. Never introduce neon-lime or off-palette accents.
+- **Where to apply glass:** Navigation chrome (tab bar), modal sheets, floating bars (e.g. workout rest timer), and grouped interactive header/toolbar controls wrapped in `GlassGroup`. Do **not** apply glass to every content card, and **never nest glass inside glass**.
+- **Opacity rule (critical):** Never set `opacity < 1` on a `GlassSurface`/`GlassView` or any of its ancestors (do not wrap glass controls in `<FadeIn>` or apply `opacity` on `Pressable` pressed states — use subtle scale or native `interactive` feedback instead).
+- **Accessibility:** Respect Reduce Transparency (`useReduceTransparency`) with opaque elevated fallbacks and Reduce Motion (`useReduceMotion`); preserve WCAG AA contrast on all labels over glass.

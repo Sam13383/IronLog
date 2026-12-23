@@ -13,7 +13,6 @@
  * changed set.
  */
 
-import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -40,6 +39,7 @@ import {
   Button,
   Card,
   FadeIn,
+  GlassSurface,
   ProgressRing,
   SectionHeader,
   Sheet,
@@ -1535,19 +1535,19 @@ export default function WorkoutScreen() {
           accessibilityRole="button"
           accessibilityLabel="Open plate calculator"
           onPress={() => setPlateSheetVisible(true)}
-          style={({ pressed }) => [
-            styles.plateButton,
-            {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.border,
-            },
-            pressed && styles.pressed,
-          ]}
+          style={({ pressed }) => [pressed && styles.glassPressed]}
         >
-          <ScaleIcon size={14} color={colors.accent} />
-          <Text style={[styles.plateButtonText, { color: colors.textSecondary }]}>
-            Plates
-          </Text>
+          <GlassSurface
+            styleVariant="clear"
+            interactive
+            borderRadius={radius.pill}
+            contentStyle={styles.plateButton}
+          >
+            <ScaleIcon size={14} color={colors.accent} />
+            <Text style={[styles.plateButtonText, { color: colors.textSecondary }]}>
+              Plates
+            </Text>
+          </GlassSurface>
         </Pressable>
       </View>
 
@@ -1738,63 +1738,58 @@ export default function WorkoutScreen() {
 
         {/* 5b. Rest timer --------------------------------------------------- */}
         {restActive ? (
-          <View
-            style={[
-              styles.restBar,
-              { borderColor: colors.borderStrong, borderRadius: radius.lg },
-            ]}
+          <GlassSurface
+            styleVariant="regular"
+            elevated
+            borderRadius={radius.lg}
+            style={styles.restBar}
+            contentStyle={styles.restBlur}
           >
-            <BlurView
-              intensity={40}
-              tint={theme.mode === 'dark' ? 'dark' : 'light'}
-              style={styles.restBlur}
-            >
-              <ProgressRing size={44} strokeWidth={4} progress={restProgress}>
-                <Text style={[styles.restSeconds, { color: colors.text }]}>
-                  {rest.remainingSeconds}
+            <ProgressRing size={44} strokeWidth={4} progress={restProgress}>
+              <Text style={[styles.restSeconds, { color: colors.text }]}>
+                {rest.remainingSeconds}
+              </Text>
+            </ProgressRing>
+            <Text style={[styles.restLabel, { color: colors.textSecondary }]}>Rest</Text>
+            <View style={styles.restActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add 15 seconds of rest"
+                onPress={() => rest.extend(15)}
+                hitSlop={spacing.xs}
+                style={({ pressed }) => [
+                  styles.restButton,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.restButtonLabel, { color: colors.text }]}>
+                  +15s
                 </Text>
-              </ProgressRing>
-              <Text style={[styles.restLabel, { color: colors.textSecondary }]}>Rest</Text>
-              <View style={styles.restActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Add 15 seconds of rest"
-                  onPress={() => rest.extend(15)}
-                  hitSlop={spacing.xs}
-                  style={({ pressed }) => [
-                    styles.restButton,
-                    {
-                      backgroundColor: colors.surfaceElevated,
-                      borderColor: colors.border,
-                    },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={[styles.restButtonLabel, { color: colors.text }]}>
-                    +15s
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Skip rest"
-                  onPress={rest.skip}
-                  hitSlop={spacing.xs}
-                  style={({ pressed }) => [
-                    styles.restButton,
-                    {
-                      backgroundColor: colors.accentMuted,
-                      borderColor: colors.accent,
-                    },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={[styles.restButtonLabel, { color: colors.accent }]}>
-                    Skip
-                  </Text>
-                </Pressable>
-              </View>
-            </BlurView>
-          </View>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Skip rest"
+                onPress={rest.skip}
+                hitSlop={spacing.xs}
+                style={({ pressed }) => [
+                  styles.restButton,
+                  {
+                    backgroundColor: colors.accentMuted,
+                    borderColor: colors.accent,
+                  },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.restButtonLabel, { color: colors.accent }]}>
+                  Skip
+                </Text>
+              </Pressable>
+            </View>
+          </GlassSurface>
         ) : null}
       </View>
 
@@ -1999,9 +1994,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: radius.pill,
-    borderWidth: 1,
+    paddingVertical: spacing.xs,
+    minHeight: 34,
   },
   plateButtonText: {
     fontSize: fontSizes.caption,
@@ -2358,7 +2352,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   restBar: {
-    borderWidth: 1,
     overflow: 'hidden',
   },
   restBlur: {
@@ -2448,5 +2441,8 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.6,
+  },
+  glassPressed: {
+    transform: [{ scale: 0.96 }],
   },
 });

@@ -74,6 +74,8 @@ import {
   Divider,
   EmptyState,
   FadeIn,
+  GlassGroup,
+  GlassSurface,
   ListRow,
   Screen,
   SectionHeader,
@@ -1089,58 +1091,60 @@ export default function HomeScreen() {
       }
     >
       {/* 1. Header ------------------------------------------------------- */}
-      <FadeIn>
-        <View style={styles.header}>
-          <View style={styles.headerTextColumn}>
-            <View style={styles.wordmarkRow}>
-              <Text style={[styles.wordmark, { color: theme.colors.textMuted }]}>
-                IRONLOG
-              </Text>
-              <View
-                accessible={false}
-                style={[styles.accentDot, { backgroundColor: theme.colors.accent }]}
-              />
-            </View>
-            <Text style={[styles.headerDate, { color: theme.colors.textSecondary }]}>
-              {formatShortDate(now)}
+      <View style={styles.header}>
+        <FadeIn style={styles.headerTextColumn}>
+          <View style={styles.wordmarkRow}>
+            <Text style={[styles.wordmark, { color: theme.colors.textMuted }]}>
+              IRONLOG
             </Text>
+            <View
+              accessible={false}
+              style={[styles.accentDot, { backgroundColor: theme.colors.accent }]}
+            />
           </View>
-          <View style={styles.headerActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add exercise"
-              onPress={openQuickAdd}
-              style={({ pressed }) => [
-                styles.headerStartPill,
-                {
-                  backgroundColor: theme.colors.accent,
-                },
-                pressed && styles.pressed,
-              ]}
+          <Text style={[styles.headerDate, { color: theme.colors.textSecondary }]}>
+            {formatShortDate(now)}
+          </Text>
+        </FadeIn>
+        <GlassGroup spacing={spacing.sm} style={styles.headerActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add exercise"
+            onPress={openQuickAdd}
+            style={({ pressed }) => [pressed && styles.glassPressed]}
+          >
+            <GlassSurface
+              styleVariant="regular"
+              tintColor={theme.colors.accent}
+              interactive
+              elevated
+              borderRadius={radius.pill}
+              contentStyle={styles.headerStartPill}
             >
               <PlusIcon size={15} color={theme.colors.onAccent} strokeWidth={2.4} />
               <Text style={[styles.headerStartText, { color: theme.colors.onAccent }]}>
                 Add
               </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Settings"
-              onPress={openSettings}
-              style={({ pressed }) => [
-                styles.headerAction,
-                {
-                  backgroundColor: theme.colors.surfaceElevated,
-                  borderColor: theme.colors.border,
-                },
-                pressed && styles.pressed,
-              ]}
+            </GlassSurface>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+            onPress={openSettings}
+            style={({ pressed }) => [pressed && styles.glassPressed]}
+          >
+            <GlassSurface
+              styleVariant="regular"
+              interactive
+              elevated
+              borderRadius={radius.pill}
+              contentStyle={styles.headerAction}
             >
               <SettingsIcon size={20} color={theme.colors.textSecondary} />
-            </Pressable>
-          </View>
-        </View>
-      </FadeIn>
+            </GlassSurface>
+          </Pressable>
+        </GlassGroup>
+      </View>
 
       {/* 2. Active workout banner --------------------------------------- */}
       {/*
@@ -1319,14 +1323,14 @@ const styles = StyleSheet.create({
     // verifiably 44x44 from the style sheet alone.
     width: minTouchTarget,
     height: minTouchTarget,
-    borderRadius: radius.pill,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: spacing.md,
   },
   pressed: {
     opacity: 0.6,
+  },
+  glassPressed: {
+    transform: [{ scale: 0.96 }],
   },
   activeCard: {
     marginBottom: layout.sectionGap,
